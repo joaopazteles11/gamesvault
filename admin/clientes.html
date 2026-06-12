@@ -9,6 +9,28 @@
   <link rel="stylesheet" href="css/admin.css">
 </head>
 <body>
+
+<div class="sidebar">
+  <a href="index.html" class="sidebar-brand"><i class="bi bi-controller"></i> Game<span>Vault</span><small>Admin Panel</small></a>
+  <nav class="sidebar-nav" id="sidebar-nav"></nav>
+  <div style="padding:1rem 1.25rem;border-top:1px solid var(--gv-border)">
+    <div style="font-size:0.75rem;color:var(--gv-muted)"><i class="bi bi-shield-check" style="color:var(--gv-green)"></i> Sistema Ativo</div>
+  </div>
+</div>
+
+<div class="main-content">
+  <div class="topbar">
+    <div class="topbar-title" id="topbar-title">Clientes</div>
+    <a href="../index.html" class="btn-outline-gv btn-sm" target="_blank"><i class="bi bi-shop"></i> Ver Loja</a>
+  </div>
+  <div class="page-content">
+    <div id="alert-box"></div>
+    <div id="page-content"></div>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/supabase.js"></script>
 <script src="js/layout.js"></script>
@@ -16,112 +38,188 @@
 renderAdminLayout('Clientes', 'clientes');
 let editingId = null;
 
-async function load(busca = '') {
+async function load(busca) {
+  busca = busca || document.getElementById('srch')?.value?.trim() || '';
   let q = db.from('clientes').select('*', { count: 'exact' }).order('nome');
   if (busca) q = q.or(`nome.ilike.%${busca}%,email.ilike.%${busca}%`);
   const { data, count } = await q;
 
-  const rows = (data || []).map(c => `<tr>
+  const rows = (data || []).map(c => `
+  <tr>
     <td style="color:var(--gv-muted)">${c.id}</td>
     <td style="font-weight:500">${c.nome}</td>
     <td style="color:var(--gv-muted);font-size:0.82rem">${c.email}</td>
-    <td style="color:var(--gv-muted);font-size:0.82rem">${c.telefone||'—'}</td>
-    <td style="color:var(--gv-muted);font-size:0.82rem">${c.cidade||'—'}${c.estado?' / '+c.estado:''}</td>
-    <td>${c.ativo ? `<span class="badge-status" style="background:rgba(0,255,136,0.1);color:var(--gv-green)">Ativo</span>` : `<span class="badge-status" style="background:rgba(255,68,102,0.1);color:var(--gv-red)">Inativo</span>`}</td>
-    <td><button class="btn-outline-gv btn-sm" onclick="openEdit(${c.id})"><i class="bi bi-pencil"></i></button></td>
-    <td><button class="btn-sm" style="background:rgba(255,68,102,0.1);border:1px solid rgba(255,68,102,0.3);color:var(--gv-red);border-radius:6px;cursor:pointer" onclick="del(${c.id},'${c.nome.replace(/'/g,"\\'")}')"><i class="bi bi-trash"></i></button></td>
+    <td style="color:var(--gv-muted);font-size:0.82rem">${c.telefone || '—'}</td>
+    <td style="color:var(--gv-muted);font-size:0.82rem">${c.cidade ? c.cidade + (c.estado ? '/' + c.estado : '') : '—'}</td>
+    <td>${c.ativo
+      ? '<span class="badge-status" style="background:rgba(0,255,136,0.1);color:var(--gv-green)">Ativo</span>'
+      : '<span class="badge-status" style="background:rgba(255,68,102,0.1);color:var(--gv-red)">Inativo</span>'}</td>
+    <td><button class="btn-outline-gv btn-sm" onclick="openEdit(${c.id})"><i class="bi bi-pencil"></i> Editar</button></td>
+    <td><button class="btn-sm" style="background:rgba(255,68,102,0.1);border:1px solid rgba(255,68,102,0.3);color:var(--gv-red);border-radius:6px;cursor:pointer;padding:0.3rem 0.6rem"
+        onclick="del(${c.id}, '${c.nome.replace(/'/g, "\\'")}')"><i class="bi bi-trash"></i></button></td>
   </tr>`).join('');
 
   document.getElementById('page-content').innerHTML = `
   <div class="d-flex align-items-center justify-content-between mb-4">
-    <div><h4 style="font-family:'Rajdhani',sans-serif;font-weight:700;margin:0">Clientes</h4><div style="color:var(--gv-muted);font-size:0.82rem">${count||0} cliente(s)</div></div>
+    <div>
+      <h4 style="font-family:'Rajdhani',sans-serif;font-weight:700;margin:0">Clientes</h4>
+      <div style="color:var(--gv-muted);font-size:0.82rem">${count || 0} cliente(s)</div>
+    </div>
     <button class="btn-gv" onclick="openNew()"><i class="bi bi-plus-circle me-2"></i> Novo Cliente</button>
   </div>
-  <div class="card-gv mb-3"><div style="padding:1rem 1.25rem;display:flex;gap:0.75rem">
-    <input type="text" id="srch" class="form-control flex-grow-1" placeholder="Buscar por nome ou e-mail...">
-    <button class="btn-gv" onclick="load(document.getElementById('srch').value)"><i class="bi bi-search"></i></button>
-    <button class="btn-outline-gv" onclick="load()"><i class="bi bi-x"></i></button>
-  </div></div>
-  <div class="card-gv"><div class="table-responsive"><table class="table mb-0">
-    <thead><tr><th>#</th><th>Nome</th><th>E-mail</th><th>Telefone</th><th>Cidade/UF</th><th>Status</th><th colspan="2">Ações</th></tr></thead>
-    <tbody>${rows||`<tr><td colspan="8" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhum cliente.</td></tr>`}</tbody>
-  </table></div></div>`;
+  <div class="card-gv mb-3">
+    <div style="padding:1rem 1.25rem;display:flex;gap:0.75rem">
+      <input type="text" id="srch" class="form-control flex-grow-1" placeholder="Buscar por nome ou e-mail..." value="${busca}">
+      <button class="btn-gv" onclick="load()"><i class="bi bi-search"></i> Buscar</button>
+      <button class="btn-outline-gv" onclick="document.getElementById('srch').value='';load()"><i class="bi bi-x"></i></button>
+    </div>
+  </div>
+  <div class="card-gv">
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead><tr><th>#</th><th>Nome</th><th>E-mail</th><th>Telefone</th><th>Cidade/UF</th><th>Status</th><th colspan="2">Ações</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="8" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhum cliente encontrado.</td></tr>`}</tbody>
+      </table>
+    </div>
+  </div>`;
 }
 
-function buildForm(c = {}) {
-  return `<div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+function openNew() { editingId = null; showModal({}); }
+
+async function openEdit(id) {
+  const { data, error } = await db.from('clientes').select('*').eq('id', id).single();
+  if (error || !data) { showAdminAlert('Erro ao carregar cliente.', 'danger'); return; }
+  editingId = id;
+  showModal(data);
+}
+
+function showModal(c) {
+  document.getElementById('modal-root').innerHTML = `
+  <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
     <div class="modal-box" style="max-width:600px">
       <div class="modal-header">
-        <h5>${editingId ? 'Editar Cliente' : 'Novo Cliente'}</h5>
-        <button onclick="closeModal()" style="background:none;border:none;color:var(--gv-muted);font-size:1.2rem;cursor:pointer"><i class="bi bi-x-lg"></i></button>
+        <h5><i class="bi bi-person me-2" style="color:var(--gv-accent)"></i>${editingId ? 'Editar Cliente' : 'Novo Cliente'}</h5>
+        <button type="button" onclick="closeModal()" style="background:none;border:none;color:var(--gv-muted);font-size:1.2rem;cursor:pointer"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-body">
-        <div class="mb-3"><label class="form-label">Nome *</label><input type="text" id="f-nome" class="form-control" value="${c.nome||''}"></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem" class="mb-3">
-          <div><label class="form-label">E-mail *</label><input type="email" id="f-email" class="form-control" value="${c.email||''}"></div>
-          <div><label class="form-label">Telefone</label><input type="text" id="f-tel" class="form-control" value="${c.telefone||''}"></div>
+        <div class="mb-3">
+          <label class="form-label">Nome completo *</label>
+          <input type="text" id="f-nome" class="form-control" value="${c.nome || ''}" placeholder="Ex: João Silva">
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem" class="mb-3">
-          <div><label class="form-label">CPF</label><input type="text" id="f-cpf" class="form-control" value="${c.cpf||''}" placeholder="000.000.000-00"></div>
-          <div><label class="form-label">Data de Nascimento</label><input type="date" id="f-nasc" class="form-control" value="${c.data_nascimento||''}"></div>
+          <div>
+            <label class="form-label">E-mail *</label>
+            <input type="email" id="f-email" class="form-control" value="${c.email || ''}" placeholder="joao@email.com">
+          </div>
+          <div>
+            <label class="form-label">Telefone</label>
+            <input type="text" id="f-tel" class="form-control" value="${c.telefone || ''}" placeholder="(49) 9 9999-9999">
+          </div>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.75rem" class="mb-3">
-          <div><label class="form-label">CEP</label><input type="text" id="f-cep" class="form-control" value="${c.cep||''}"></div>
-          <div style="grid-column:span 2"><label class="form-label">Logradouro</label><input type="text" id="f-rua" class="form-control" value="${c.logradouro||''}"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem" class="mb-3">
+          <div>
+            <label class="form-label">CPF</label>
+            <input type="text" id="f-cpf" class="form-control" value="${c.cpf || ''}" placeholder="000.000.000-00">
+          </div>
+          <div>
+            <label class="form-label">Data de Nascimento</label>
+            <input type="date" id="f-nasc" class="form-control" value="${c.data_nascimento || ''}">
+          </div>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:0.75rem" class="mb-3">
-          <div><label class="form-label">Número</label><input type="text" id="f-num" class="form-control" value="${c.numero||''}"></div>
-          <div><label class="form-label">Complemento</label><input type="text" id="f-comp" class="form-control" value="${c.complemento||''}"></div>
-          <div><label class="form-label">Bairro</label><input type="text" id="f-bairro" class="form-control" value="${c.bairro||''}"></div>
-          <div><label class="form-label">Cidade</label><input type="text" id="f-cidade" class="form-control" value="${c.cidade||''}"></div>
+        <hr style="border-color:var(--gv-border);margin:1rem 0">
+        <div style="font-size:0.72rem;color:var(--gv-accent);text-transform:uppercase;letter-spacing:1px;margin-bottom:0.75rem">Endereço</div>
+        <div style="display:grid;grid-template-columns:120px 1fr;gap:0.75rem" class="mb-3">
+          <div>
+            <label class="form-label">CEP</label>
+            <input type="text" id="f-cep" class="form-control" value="${c.cep || ''}" placeholder="00000-000">
+          </div>
+          <div>
+            <label class="form-label">Logradouro</label>
+            <input type="text" id="f-rua" class="form-control" value="${c.logradouro || ''}" placeholder="Rua, Av...">
+          </div>
         </div>
-        <div class="mb-3"><label class="form-label">Estado (UF)</label><input type="text" id="f-uf" class="form-control" value="${c.estado||''}" maxlength="2" style="max-width:80px"></div>
+        <div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:0.75rem" class="mb-3">
+          <div>
+            <label class="form-label">Número</label>
+            <input type="text" id="f-num" class="form-control" value="${c.numero || ''}">
+          </div>
+          <div>
+            <label class="form-label">Complemento</label>
+            <input type="text" id="f-comp" class="form-control" value="${c.complemento || ''}" placeholder="Apto, Bloco...">
+          </div>
+          <div>
+            <label class="form-label">Bairro</label>
+            <input type="text" id="f-bairro" class="form-control" value="${c.bairro || ''}">
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 60px;gap:0.75rem" class="mb-3">
+          <div>
+            <label class="form-label">Cidade</label>
+            <input type="text" id="f-cidade" class="form-control" value="${c.cidade || ''}">
+          </div>
+          <div>
+            <label class="form-label">UF</label>
+            <input type="text" id="f-uf" class="form-control" value="${c.estado || ''}" maxlength="2" placeholder="SC">
+          </div>
+        </div>
         <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.88rem;color:var(--gv-muted)">
-          <input type="checkbox" id="f-ativo" ${c.ativo!==false?'checked':''}> Ativo
+          <input type="checkbox" id="f-ativo" ${c.ativo !== false ? 'checked' : ''}> Ativo
         </label>
       </div>
       <div class="modal-footer">
-        <button class="btn-outline-gv" onclick="closeModal()">Cancelar</button>
-        <button class="btn-gv" onclick="save()"><i class="bi bi-check me-1"></i> Salvar</button>
+        <button type="button" class="btn-outline-gv" onclick="closeModal()">Cancelar</button>
+        <button type="button" class="btn-gv" onclick="save()"><i class="bi bi-check me-1"></i> Salvar</button>
       </div>
     </div>
   </div>`;
 }
 
-function openNew() { editingId = null; document.body.insertAdjacentHTML('beforeend', buildForm()); }
-async function openEdit(id) {
-  const { data } = await db.from('clientes').select('*').eq('id', id).single();
-  editingId = id;
-  document.body.insertAdjacentHTML('beforeend', buildForm(data || {}));
-}
+function closeModal() { document.getElementById('modal-root').innerHTML = ''; }
 function gv(id) { return document.getElementById(id)?.value?.trim() || null; }
+
 async function save() {
-  const nome = gv('f-nome'), email = gv('f-email');
+  const nome  = gv('f-nome');
+  const email = gv('f-email');
   if (!nome || !email) { showAdminAlert('Nome e e-mail são obrigatórios.', 'danger'); return; }
+
   const payload = {
     nome, email,
-    telefone: gv('f-tel'), cpf: gv('f-cpf'),
+    telefone:        gv('f-tel'),
+    cpf:             gv('f-cpf'),
     data_nascimento: gv('f-nasc'),
-    cep: gv('f-cep'), logradouro: gv('f-rua'),
-    numero: gv('f-num'), complemento: gv('f-comp'),
-    bairro: gv('f-bairro'), cidade: gv('f-cidade'),
-    estado: gv('f-uf'),
-    ativo: document.getElementById('f-ativo')?.checked
+    cep:             gv('f-cep'),
+    logradouro:      gv('f-rua'),
+    numero:          gv('f-num'),
+    complemento:     gv('f-comp'),
+    bairro:          gv('f-bairro'),
+    cidade:          gv('f-cidade'),
+    estado:          gv('f-uf'),
+    ativo:           document.getElementById('f-ativo')?.checked ?? true,
   };
+
   let error;
-  if (editingId) { ({ error } = await db.from('clientes').update(payload).eq('id', editingId)); }
-  else { ({ error } = await db.from('clientes').insert(payload)); }
-  if (error) { showAdminAlert('Erro: '+error.message, 'danger'); return; }
-  closeModal(); showAdminAlert(editingId?'Cliente atualizado!':'Cliente criado!'); load();
+  if (editingId) {
+    ({ error } = await db.from('clientes').update(payload).eq('id', editingId));
+  } else {
+    ({ error } = await db.from('clientes').insert(payload));
+  }
+
+  if (error) { showAdminAlert('Erro ao salvar: ' + error.message, 'danger'); return; }
+  closeModal();
+  showAdminAlert(editingId ? 'Cliente atualizado!' : 'Cliente criado!');
+  load();
 }
+
 async function del(id, nome) {
-  if (!confirm(`Excluir "${nome}"?`)) return;
+  if (!confirm(`Excluir o cliente "${nome}"?`)) return;
   const { error } = await db.from('clientes').delete().eq('id', id);
-  if (error) { showAdminAlert('Erro ao excluir.', 'danger'); return; }
-  showAdminAlert('Cliente excluído!'); load();
+  if (error) { showAdminAlert('Erro ao excluir: ' + error.message, 'danger'); return; }
+  showAdminAlert('Cliente excluído!');
+  load();
 }
+
 load();
-if (new URLSearchParams(location.search).get('novo') === '1') setTimeout(openNew, 300);
+if (new URLSearchParams(location.search).get('novo') === '1') openNew();
 </script>
 </body>
 </html>

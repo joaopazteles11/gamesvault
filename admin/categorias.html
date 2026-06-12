@@ -9,88 +9,159 @@
   <link rel="stylesheet" href="css/admin.css">
 </head>
 <body>
+
+<div class="sidebar">
+  <a href="index.html" class="sidebar-brand"><i class="bi bi-controller"></i> Game<span>Vault</span><small>Admin Panel</small></a>
+  <nav class="sidebar-nav" id="sidebar-nav"></nav>
+  <div style="padding:1rem 1.25rem;border-top:1px solid var(--gv-border)">
+    <div style="font-size:0.75rem;color:var(--gv-muted)"><i class="bi bi-shield-check" style="color:var(--gv-green)"></i> Sistema Ativo</div>
+  </div>
+</div>
+
+<div class="main-content">
+  <div class="topbar">
+    <div class="topbar-title" id="topbar-title">Categorias</div>
+    <a href="../index.html" class="btn-outline-gv btn-sm" target="_blank"><i class="bi bi-shop"></i> Ver Loja</a>
+  </div>
+  <div class="page-content">
+    <div id="alert-box"></div>
+    <div id="page-content"></div>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../js/supabase.js"></script>
 <script src="js/layout.js"></script>
 <script>
 renderAdminLayout('Categorias', 'categorias');
+
 let editingId = null;
 
-async function load(busca = '') {
-  let q = db.from('categorias').select('id, nome, descricao, ativo', { count: 'exact' }).order('nome');
+async function load(busca) {
+  busca = busca || document.getElementById('srch')?.value?.trim() || '';
+  let q = db.from('categorias').select('*', { count: 'exact' }).order('nome');
   if (busca) q = q.ilike('nome', `%${busca}%`);
   const { data, count } = await q;
 
-  const rows = (data || []).map(c => `<tr>
+  const rows = (data || []).map(c => `
+  <tr>
     <td style="color:var(--gv-muted)">${c.id}</td>
     <td style="font-weight:500">${c.nome}</td>
-    <td style="color:var(--gv-muted);font-size:0.82rem">${c.descricao||'—'}</td>
-    <td>${c.ativo ? `<span class="badge-status" style="background:rgba(0,255,136,0.1);color:var(--gv-green)">Ativo</span>` : `<span class="badge-status" style="background:rgba(255,68,102,0.1);color:var(--gv-red)">Inativo</span>`}</td>
-    <td><button class="btn-outline-gv btn-sm" onclick="openEdit(${c.id})"><i class="bi bi-pencil"></i></button></td>
-    <td><button class="btn-sm" style="background:rgba(255,68,102,0.1);border:1px solid rgba(255,68,102,0.3);color:var(--gv-red);border-radius:6px;cursor:pointer" onclick="del(${c.id},'${c.nome.replace(/'/g,"\\'")}')"><i class="bi bi-trash"></i></button></td>
+    <td style="color:var(--gv-muted);font-size:0.82rem">${c.descricao || '—'}</td>
+    <td>${c.ativo
+      ? '<span class="badge-status" style="background:rgba(0,255,136,0.1);color:var(--gv-green)">Ativo</span>'
+      : '<span class="badge-status" style="background:rgba(255,68,102,0.1);color:var(--gv-red)">Inativo</span>'}</td>
+    <td><button class="btn-outline-gv btn-sm" onclick="openEdit(${c.id})"><i class="bi bi-pencil"></i> Editar</button></td>
+    <td><button class="btn-sm" style="background:rgba(255,68,102,0.1);border:1px solid rgba(255,68,102,0.3);color:var(--gv-red);border-radius:6px;cursor:pointer;padding:0.3rem 0.6rem"
+        onclick="del(${c.id}, '${c.nome.replace(/'/g, "\\'")}')"><i class="bi bi-trash"></i></button></td>
   </tr>`).join('');
 
   document.getElementById('page-content').innerHTML = `
   <div class="d-flex align-items-center justify-content-between mb-4">
-    <div><h4 style="font-family:'Rajdhani',sans-serif;font-weight:700;margin:0">Categorias</h4><div style="color:var(--gv-muted);font-size:0.82rem">${count||0} categoria(s)</div></div>
+    <div>
+      <h4 style="font-family:'Rajdhani',sans-serif;font-weight:700;margin:0">Categorias</h4>
+      <div style="color:var(--gv-muted);font-size:0.82rem">${count || 0} categoria(s)</div>
+    </div>
     <button class="btn-gv" onclick="openNew()"><i class="bi bi-plus-circle me-2"></i> Nova Categoria</button>
   </div>
-  <div class="card-gv mb-3"><div style="padding:1rem 1.25rem;display:flex;gap:0.75rem">
-    <input type="text" id="srch" class="form-control flex-grow-1" placeholder="Buscar categoria...">
-    <button class="btn-gv" onclick="load(document.getElementById('srch').value)"><i class="bi bi-search"></i></button>
-    <button class="btn-outline-gv" onclick="load()"><i class="bi bi-x"></i></button>
-  </div></div>
-  <div class="card-gv"><div class="table-responsive"><table class="table mb-0">
-    <thead><tr><th>#</th><th>Nome</th><th>Descrição</th><th>Status</th><th colspan="2">Ações</th></tr></thead>
-    <tbody>${rows||`<tr><td colspan="6" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhuma categoria.</td></tr>`}</tbody>
-  </table></div></div>`;
+  <div class="card-gv mb-3">
+    <div style="padding:1rem 1.25rem;display:flex;gap:0.75rem">
+      <input type="text" id="srch" class="form-control flex-grow-1" placeholder="Buscar categoria..." value="${busca}">
+      <button class="btn-gv" onclick="load()"><i class="bi bi-search"></i> Buscar</button>
+      <button class="btn-outline-gv" onclick="document.getElementById('srch').value='';load()"><i class="bi bi-x"></i></button>
+    </div>
+  </div>
+  <div class="card-gv">
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead><tr><th>#</th><th>Nome</th><th>Descrição</th><th>Status</th><th colspan="2">Ações</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="6" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhuma categoria.</td></tr>`}</tbody>
+      </table>
+    </div>
+  </div>`;
 }
 
-function buildForm(c = {}) {
-  return `<div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+function openNew() {
+  editingId = null;
+  showModal({});
+}
+
+async function openEdit(id) {
+  const { data, error } = await db.from('categorias').select('*').eq('id', id).single();
+  if (error || !data) { showAdminAlert('Erro ao carregar categoria.', 'danger'); return; }
+  editingId = id;
+  showModal(data);
+}
+
+function showModal(c) {
+  document.getElementById('modal-root').innerHTML = `
+  <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
     <div class="modal-box" style="max-width:480px">
       <div class="modal-header">
         <h5>${editingId ? 'Editar Categoria' : 'Nova Categoria'}</h5>
-        <button onclick="closeModal()" style="background:none;border:none;color:var(--gv-muted);font-size:1.2rem;cursor:pointer"><i class="bi bi-x-lg"></i></button>
+        <button type="button" onclick="closeModal()" style="background:none;border:none;color:var(--gv-muted);font-size:1.2rem;cursor:pointer"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-body">
-        <div class="mb-3"><label class="form-label">Nome *</label><input type="text" id="f-nome" class="form-control" value="${c.nome||''}"></div>
-        <div class="mb-3"><label class="form-label">Descrição</label><input type="text" id="f-desc" class="form-control" value="${c.descricao||''}"></div>
+        <div class="mb-3">
+          <label class="form-label">Nome *</label>
+          <input type="text" id="f-nome" class="form-control" value="${c.nome || ''}" placeholder="Ex: Ação, RPG, Esportes...">
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Descrição</label>
+          <textarea id="f-desc" class="form-control" rows="3" placeholder="Descrição opcional da categoria">${c.descricao || ''}</textarea>
+        </div>
         <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.88rem;color:var(--gv-muted)">
-          <input type="checkbox" id="f-ativo" ${c.ativo!==false?'checked':''}> Ativo
+          <input type="checkbox" id="f-ativo" ${c.ativo !== false ? 'checked' : ''}> Ativo
         </label>
       </div>
       <div class="modal-footer">
-        <button class="btn-outline-gv" onclick="closeModal()">Cancelar</button>
-        <button class="btn-gv" onclick="save()"><i class="bi bi-check me-1"></i> Salvar</button>
+        <button type="button" class="btn-outline-gv" onclick="closeModal()">Cancelar</button>
+        <button type="button" class="btn-gv" onclick="save()"><i class="bi bi-check me-1"></i> Salvar</button>
       </div>
     </div>
   </div>`;
 }
-function openNew() { editingId = null; document.body.insertAdjacentHTML('beforeend', buildForm()); }
-async function openEdit(id) {
-  const { data } = await db.from('categorias').select('*').eq('id', id).single();
-  editingId = id;
-  document.body.insertAdjacentHTML('beforeend', buildForm(data || {}));
+
+function closeModal() {
+  document.getElementById('modal-root').innerHTML = '';
 }
+
 async function save() {
   const nome = document.getElementById('f-nome')?.value?.trim();
-  if (!nome) { showAdminAlert('Informe o nome.', 'danger'); return; }
-  const payload = { nome, descricao: document.getElementById('f-desc')?.value?.trim()||null, ativo: document.getElementById('f-ativo')?.checked };
+  if (!nome) { showAdminAlert('Informe o nome da categoria.', 'danger'); return; }
+
+  const payload = {
+    nome,
+    descricao: document.getElementById('f-desc')?.value?.trim() || null,
+    ativo:     document.getElementById('f-ativo')?.checked ?? true,
+  };
+
   let error;
-  if (editingId) { ({ error } = await db.from('categorias').update(payload).eq('id', editingId)); }
-  else { ({ error } = await db.from('categorias').insert(payload)); }
-  if (error) { showAdminAlert('Erro: '+error.message, 'danger'); return; }
-  closeModal(); showAdminAlert(editingId?'Categoria atualizada!':'Categoria criada!'); load();
+  if (editingId) {
+    ({ error } = await db.from('categorias').update(payload).eq('id', editingId));
+  } else {
+    ({ error } = await db.from('categorias').insert(payload));
+  }
+
+  if (error) { showAdminAlert('Erro ao salvar: ' + error.message, 'danger'); return; }
+
+  closeModal();
+  showAdminAlert(editingId ? 'Categoria atualizada com sucesso!' : 'Categoria criada com sucesso!');
+  load();
 }
+
 async function del(id, nome) {
-  if (!confirm(`Excluir "${nome}"?`)) return;
+  if (!confirm(`Excluir a categoria "${nome}"?`)) return;
   const { error } = await db.from('categorias').delete().eq('id', id);
-  if (error) { showAdminAlert('Erro ao excluir.', 'danger'); return; }
-  showAdminAlert('Categoria excluída!'); load();
+  if (error) { showAdminAlert('Erro ao excluir: ' + error.message, 'danger'); return; }
+  showAdminAlert('Categoria excluída!');
+  load();
 }
+
 load();
-if (new URLSearchParams(location.search).get('novo') === '1') setTimeout(openNew, 300);
+if (new URLSearchParams(location.search).get('novo') === '1') openNew();
 </script>
 </body>
 </html>
