@@ -26,45 +26,64 @@ document.getElementById('footer-root').innerHTML = renderFooter();
 function renderCart() {
   Cart.updateBadge();
   const items = Cart.get();
-  const app = document.getElementById('app');
+  const app   = document.getElementById('app');
 
-  if (items.length === 0) {
+  // Debug — aparece no console do navegador (F12)
+  console.log('[Carrinho] items no localStorage:', items);
+
+  if (!items || items.length === 0) {
     app.innerHTML = `
     <h2 class="section-title mb-4"><i class="bi bi-bag me-2" style="color:var(--gv-accent)"></i>Meu <span>Carrinho</span></h2>
     <div style="text-align:center;padding:5rem 1rem">
       <div style="font-size:5rem;color:var(--gv-border);margin-bottom:1.5rem"><i class="bi bi-bag-x"></i></div>
       <h4 style="color:var(--gv-muted);margin-bottom:0.5rem">Seu carrinho está vazio</h4>
       <p style="color:var(--gv-muted);font-size:0.88rem;margin-bottom:2rem">Adicione produtos ao carrinho para continuar comprando.</p>
-      <a href="catalogo.html" class="btn-gv px-4 py-2" style="border-radius:8px;font-size:0.95rem"><i class="bi bi-grid me-2"></i> Ver Catálogo</a>
+      <a href="catalogo.html" class="btn-gv px-4 py-2" style="border-radius:8px;font-size:0.95rem">
+        <i class="bi bi-grid me-2"></i> Ver Catálogo
+      </a>
     </div>`;
     return;
   }
 
   const total = Cart.total();
 
-  const itensHtml = items.map(item => `
-  <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--gv-border);display:flex;gap:1rem;align-items:center" id="item-${item.id}">
-    <div style="width:72px;height:72px;flex-shrink:0;border-radius:8px;overflow:hidden;background:var(--gv-panel);display:flex;align-items:center;justify-content:center">
-      ${item.imagem ? `<img src="${item.imagem}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<i class="bi bi-controller" style="font-size:1.5rem;color:var(--gv-muted)"></i>`}
-    </div>
-    <div class="flex-grow-1">
-      <div style="font-weight:600;font-size:0.92rem;color:var(--gv-text)">${item.nome}</div>
-      <div style="font-size:0.75rem;color:var(--gv-muted)">${item.plataformas?.nome || ''}</div>
-      <div style="color:var(--gv-green);font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1rem;margin-top:0.2rem">${fmt(item.preco_final)}</div>
-    </div>
-    <div style="display:flex;align-items:center;background:var(--gv-panel);border:1px solid var(--gv-border);border-radius:6px;overflow:hidden">
-      <button onclick="updateQty(${item.id}, ${item.quantidade - 1})" style="background:none;border:none;color:var(--gv-text);padding:0.3rem 0.6rem;cursor:pointer">−</button>
-      <span style="padding:0.3rem 0.5rem;min-width:28px;text-align:center;font-weight:600;font-size:0.9rem">${item.quantidade}</span>
-      <button onclick="updateQty(${item.id}, ${item.quantidade + 1})" style="background:none;border:none;color:var(--gv-text);padding:0.3rem 0.6rem;cursor:pointer">+</button>
-    </div>
-    <div style="min-width:90px;text-align:right">
-      <div style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1.1rem;color:var(--gv-text)">${fmt(item.preco_final * item.quantidade)}</div>
-    </div>
-    <button onclick="removeItem(${item.id})" style="background:none;border:none;color:var(--gv-muted);padding:0.3rem;cursor:pointer;transition:color 0.2s"
-      onmouseover="this.style.color='var(--gv-red)'" onmouseout="this.style.color='var(--gv-muted)'" title="Remover">
-      <i class="bi bi-x-lg"></i>
-    </button>
-  </div>`).join('');
+  const itensHtml = items.map(item => {
+    const id        = Number(item.id);
+    const nome      = item.nome || 'Produto';
+    const platNome  = item.plataformas?.nome || '';
+    const precoFmt  = fmt(item.preco_final);
+    const totalFmt  = fmt(item.preco_final * item.quantidade);
+    const imgHtml   = item.imagem
+      ? `<img src="${item.imagem}" alt="${nome}" style="width:100%;height:100%;object-fit:cover">`
+      : `<i class="bi bi-controller" style="font-size:1.5rem;color:var(--gv-muted)"></i>`;
+
+    return `
+    <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--gv-border);display:flex;gap:1rem;align-items:center">
+      <div style="width:72px;height:72px;flex-shrink:0;border-radius:8px;overflow:hidden;background:var(--gv-panel);display:flex;align-items:center;justify-content:center">
+        ${imgHtml}
+      </div>
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:600;font-size:0.92rem;color:var(--gv-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${nome}</div>
+        ${platNome ? `<div style="font-size:0.75rem;color:var(--gv-muted)">${platNome}</div>` : ''}
+        <div style="color:var(--gv-green);font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1rem;margin-top:0.2rem">${precoFmt}</div>
+      </div>
+      <div style="display:flex;align-items:center;background:var(--gv-panel);border:1px solid var(--gv-border);border-radius:6px;overflow:hidden;flex-shrink:0">
+        <button type="button" onclick="updateQty(${id}, ${item.quantidade - 1})"
+          style="background:none;border:none;color:var(--gv-text);padding:0.35rem 0.65rem;cursor:pointer;font-size:1rem;line-height:1">−</button>
+        <span style="padding:0.35rem 0.5rem;min-width:32px;text-align:center;font-weight:600;font-size:0.9rem">${item.quantidade}</span>
+        <button type="button" onclick="updateQty(${id}, ${item.quantidade + 1})"
+          style="background:none;border:none;color:var(--gv-text);padding:0.35rem 0.65rem;cursor:pointer;font-size:1rem;line-height:1">+</button>
+      </div>
+      <div style="min-width:90px;text-align:right;flex-shrink:0">
+        <div style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1.1rem;color:var(--gv-text)">${totalFmt}</div>
+      </div>
+      <button type="button" onclick="removeItem(${id})"
+        style="background:none;border:none;color:var(--gv-muted);padding:0.3rem;cursor:pointer;flex-shrink:0;font-size:1rem"
+        onmouseover="this.style.color='var(--gv-red)'" onmouseout="this.style.color='var(--gv-muted)'" title="Remover">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>`;
+  }).join('');
 
   app.innerHTML = `
   <h2 class="section-title mb-4"><i class="bi bi-bag me-2" style="color:var(--gv-accent)"></i>Meu <span>Carrinho</span></h2>
@@ -73,7 +92,8 @@ function renderCart() {
       <div style="background:var(--gv-card);border:1px solid var(--gv-border);border-radius:12px;overflow:hidden">
         <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--gv-border);display:flex;justify-content:space-between;align-items:center">
           <span style="font-family:'Rajdhani',sans-serif;font-weight:600;font-size:1rem">${items.length} item(ns) no carrinho</span>
-          <button onclick="clearCart()" style="color:var(--gv-red);background:none;border:1px solid var(--gv-red);border-radius:6px;font-size:0.78rem;padding:0.3rem 0.7rem;cursor:pointer">
+          <button type="button" onclick="clearCart()"
+            style="color:var(--gv-red);background:none;border:1px solid var(--gv-red);border-radius:6px;font-size:0.78rem;padding:0.3rem 0.7rem;cursor:pointer">
             <i class="bi bi-trash me-1"></i> Esvaziar
           </button>
         </div>
@@ -91,14 +111,14 @@ function renderCart() {
         <h5 style="font-family:'Rajdhani',sans-serif;font-weight:700;margin-bottom:1.25rem;color:var(--gv-accent)">
           <i class="bi bi-receipt me-2"></i>Resumo do Pedido
         </h5>
-        <div class="d-flex justify-content-between mb-2" style="font-size:0.88rem;color:var(--gv-muted)">
+        <div style="display:flex;justify-content:space-between;margin-bottom:0.5rem;font-size:0.88rem;color:var(--gv-muted)">
           <span>Subtotal</span><span style="color:var(--gv-text)">${fmt(total)}</span>
         </div>
-        <div class="d-flex justify-content-between mb-2" style="font-size:0.88rem;color:var(--gv-muted)">
+        <div style="display:flex;justify-content:space-between;margin-bottom:0.5rem;font-size:0.88rem;color:var(--gv-muted)">
           <span>Frete</span><span style="color:var(--gv-green)">Grátis</span>
         </div>
         <hr style="border-color:var(--gv-border)">
-        <div class="d-flex justify-content-between mb-4">
+        <div style="display:flex;justify-content:space-between;margin-bottom:1.5rem">
           <span style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1.1rem">Total</span>
           <span style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1.3rem;color:var(--gv-green)">${fmt(total)}</span>
         </div>
@@ -120,7 +140,8 @@ function renderCart() {
             <option value="boleto">📄 Boleto Bancário</option>
           </select>
         </div>
-        <button class="btn-gv w-100 py-2" style="font-size:1rem;font-weight:700;border-radius:8px" onclick="finalizarPedido()">
+        <button type="button" class="btn-gv w-100 py-2"
+          style="font-size:1rem;font-weight:700;border-radius:8px" onclick="finalizarPedido()">
           <i class="bi bi-check-circle me-2"></i> Finalizar Pedido
         </button>
         <div class="mt-3 text-center" style="font-size:0.72rem;color:var(--gv-muted)">
@@ -135,10 +156,12 @@ function updateQty(id, qty) {
   Cart.update(id, qty);
   renderCart();
 }
+
 function removeItem(id) {
   Cart.remove(id);
   renderCart();
 }
+
 function clearCart() {
   if (!confirm('Esvaziar o carrinho?')) return;
   Cart.clear();
@@ -149,43 +172,51 @@ async function finalizarPedido() {
   const nome  = document.getElementById('ck-nome')?.value?.trim();
   const email = document.getElementById('ck-email')?.value?.trim();
   const pgto  = document.getElementById('ck-pgto')?.value;
-  if (!nome || !email || !pgto) { showToast('Preencha todos os campos.', 'error'); return; }
+  if (!nome || !email || !pgto) { showToast('Preencha todos os campos antes de finalizar.', 'error'); return; }
 
-  const items = Cart.get();
-  let subtotal = Cart.total();
-  let desconto = 0;
-  if (pgto === 'pix') { desconto = subtotal * 0.05; }
-  const total = subtotal - desconto;
+  const items    = Cart.get();
+  const subtotal = Cart.total();
+  const desconto = pgto === 'pix' ? subtotal * 0.05 : 0;
+  const total    = subtotal - desconto;
 
-  // Busca ou cria cliente
-  let { data: cliente } = await db.from('clientes').select('id').eq('email', email).single();
-  if (!cliente) {
-    const { data: novo } = await db.from('clientes').insert({ nome, email }).select('id').single();
-    cliente = novo;
+  // Busca cliente pelo e-mail ou cria novo
+  let clienteId;
+  const { data: clienteExistente } = await db.from('clientes').select('id').eq('email', email).maybeSingle();
+  if (clienteExistente) {
+    clienteId = clienteExistente.id;
+  } else {
+    const { data: novoCliente, error: errCli } = await db.from('clientes').insert({ nome, email }).select('id').single();
+    if (errCli || !novoCliente) { showToast('Erro ao registrar cliente.', 'error'); return; }
+    clienteId = novoCliente.id;
   }
-  if (!cliente) { showToast('Erro ao identificar cliente.', 'error'); return; }
 
   const numero = 'PED' + Date.now();
-  const { data: pedido, error } = await db.from('pedidos').insert({
-    numero, cliente_id: cliente.id,
-    subtotal, desconto, frete: 0, total,
-    forma_pagamento: pgto, status: 'pendente'
+  const { data: pedido, error: errPed } = await db.from('pedidos').insert({
+    numero,
+    cliente_id:      clienteId,
+    subtotal,
+    desconto,
+    frete:           0,
+    total,
+    forma_pagamento: pgto,
+    status:          'pendente'
   }).select('id').single();
 
-  if (error || !pedido) { showToast('Erro ao finalizar pedido.', 'error'); return; }
+  if (errPed || !pedido) { showToast('Erro ao criar pedido: ' + (errPed?.message || ''), 'error'); return; }
 
   const itens = items.map(i => ({
-    pedido_id: pedido.id,
-    produto_id: i.id,
-    quantidade: i.quantidade,
+    pedido_id:      pedido.id,
+    produto_id:     i.id,
+    quantidade:     i.quantidade,
     preco_unitario: i.preco_final,
-    subtotal: i.preco_final * i.quantidade
+    subtotal:       i.preco_final * i.quantidade
   }));
-  await db.from('pedido_itens').insert(itens);
+  const { error: errItens } = await db.from('pedido_itens').insert(itens);
+  if (errItens) console.warn('[Pedido] Erro ao inserir itens:', errItens);
 
   Cart.clear();
-  showToast(`Pedido ${numero} realizado com sucesso!`);
-  setTimeout(() => renderCart(), 500);
+  showToast(`Pedido ${numero} realizado com sucesso! ✅`);
+  setTimeout(() => renderCart(), 1000);
 }
 
 renderCart();

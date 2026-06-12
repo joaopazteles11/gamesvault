@@ -123,7 +123,16 @@ async function addToCart(e, id) {
     window._prodCache[id] = p;
   }
   if (!p) return;
-  p.preco_final = precoFinal(p);
-  Cart.add(p, 1);
+  // Passa objeto limpo para o Cart — sem relações aninhadas desnecessárias
+  const pf = precoFinal(p);
+  Cart.add({
+    id:          Number(p.id),
+    nome:        p.nome,
+    imagem:      p.imagem || null,
+    plataformas: p.plataformas ? { nome: p.plataformas.nome } : null,
+    estoque:     Number(p.estoque) || 0,
+    preco:       Number(p.preco)   || 0,
+    preco_final: pf,
+  }, 1);
   showToast(`"${p.nome}" adicionado ao carrinho!`);
 }
