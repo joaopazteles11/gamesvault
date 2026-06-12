@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carrinho — GameVault</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/loja.css">
+</head>
+<body>
+<div id="navbar-root"></div>
+<div id="app" class="container py-4"></div>
+<div id="footer-root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.js"></script>
+<script src="js/app.js"></script>
+<script src="js/layout.js"></script>
+<script>
+document.getElementById('navbar-root').innerHTML = renderNavbar();
+document.getElementById('footer-root').innerHTML = renderFooter();
+
+function renderCart() {
+  Cart.updateBadge();
+  const items = Cart.get();
+  const app = document.getElementById('app');
+
+  if (items.length === 0) {
+    app.innerHTML = `
+    <h2 class="section-title mb-4"><i class="bi bi-bag me-2" style="color:var(--gv-accent)"></i>Meu <span>Carrinho</span></h2>
+    <div style="text-align:center;padding:5rem 1rem">
+      <div style="font-size:5rem;color:var(--gv-border);margin-bottom:1.5rem"><i class="bi bi-bag-x"></i></div>
+      <h4 style="color:var(--gv-muted);margin-bottom:0.5rem">Seu carrinho está vazio</h4>
+      <p style="color:var(--gv-muted);font-size:0.88rem;margin-bottom:2rem">Adicione produtos ao carrinho para continuar comprando.</p>
+      <a href="catalogo.html" class="btn-gv px-4 py-2" style="border-radius:8px;font-size:0.95rem"><i class="bi bi-grid me-2"></i> Ver Catálogo</a>
+    </div>`;
+    return;
+  }
+
+  const total = Cart.total();
+
+  const itensHtml = items.map(item => `
+  <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--gv-border);display:flex;gap:1rem;align-items:center" id="item-${item.id}">
+    <div style="width:72px;height:72px;flex-shrink:0;border-radius:8px;overflow:hidden;background:var(--gv-panel);display:flex;align-items:center;justify-content:center">
+      ${item.imagem ? `<img src="${item.imagem}" alt="" style="width:100%;height:100%;object-fit:cover">` : `<i class="bi bi-controller" style="font-size:1.5rem;color:var(--gv-muted)"></i>`}
+    </div>
+    <div class="flex-grow-1">
+      <div style="font-weight:600;font-size:0.92rem;color:var(--gv-text)">${item.nome}</div>
+      <div style="font-size:0.75rem;color:var(--gv-muted)">${item.plataformas?.nome || ''}</div>
+      <div style="color:var(--gv-green);font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1rem;margin-top:0.2rem">${fmt(item.preco_final)}</div>
+    </div>
+    <div style="display:flex;align-items:center;background:var(--gv-panel);border:1px solid var(--gv-border);border-radius:6px;overflow:hidden">
+      <button onclick="updateQty(${item.id}, ${item.quantidade - 1})" style="background:none;border:none;color:var(--gv-text);padding:0.3rem 0.6rem;cursor:pointer">−</button>
+      <span style="padding:0.3rem 0.5rem;min-width:28px;text-align:center;font-weight:600;font-size:0.9rem">${item.quantidade}</span>
+      <button onclick="updateQty(${item.id}, ${item.quantidade + 1})" style="background:none;border:none;color:var(--gv-text);padding:0.3rem 0.6rem;cursor:pointer">+</button>
+    </div>
+    <div style="min-width:90px;text-align:right">
+      <div style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1.1rem;color:var(--gv-text)">${fmt(item.preco_final * item.quantidade)}</div>
+    </div>
+    <button onclick="removeItem(${item.id})" style="background:none;border:none;color:var(--gv-muted);padding:0.3rem;cursor:pointer;transition:color 0.2s"
+      onmouseover="this.style.color='var(--gv-red)'" onmouseout="this.style.color='var(--gv-muted)'" title="Remover">
+      <i class="bi bi-x-lg"></i>
+    </button>
+  </div>`).join('');
+
+  app.innerHTML = `
+  <h2 class="section-title mb-4"><i class="bi bi-bag me-2" style="color:var(--gv-accent)"></i>Meu <span>Carrinho</span></h2>
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <div style="background:var(--gv-card);border:1px solid var(--gv-border);border-radius:12px;overflow:hidden">
+        <div style="padding:1rem 1.25rem;border-bottom:1px solid var(--gv-border);display:flex;justify-content:space-between;align-items:center">
+          <span style="font-family:'Rajdhani',sans-serif;font-weight:600;font-size:1rem">${items.length} item(ns) no carrinho</span>
+          <button onclick="clearCart()" style="color:var(--gv-red);background:none;border:1px solid var(--gv-red);border-radius:6px;font-size:0.78rem;padding:0.3rem 0.7rem;cursor:pointer">
+            <i class="bi bi-trash me-1"></i> Esvaziar
+          </button>
+        </div>
+        ${itensHtml}
+        <div style="padding:1rem 1.25rem">
+          <a href="catalogo.html" style="color:var(--gv-accent);font-size:0.85rem;text-decoration:none">
+            <i class="bi bi-arrow-left me-1"></i> Continuar comprando
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div style="background:var(--gv-card);border:1px solid var(--gv-border);border-radius:12px;padding:1.5rem;position:sticky;top:80px">
+        <h5 style="font-family:'Rajdhani',sans-serif;font-weight:700;margin-bottom:1.25rem;color:var(--gv-accent)">
+          <i class="bi bi-receipt me-2"></i>Resumo do Pedido
+        </h5>
+        <div class="d-flex justify-content-between mb-2" style="font-size:0.88rem;color:var(--gv-muted)">
+          <span>Subtotal</span><span style="color:var(--gv-text)">${fmt(total)}</span>
+        </div>
+        <div class="d-flex justify-content-between mb-2" style="font-size:0.88rem;color:var(--gv-muted)">
+          <span>Frete</span><span style="color:var(--gv-green)">Grátis</span>
+        </div>
+        <hr style="border-color:var(--gv-border)">
+        <div class="d-flex justify-content-between mb-4">
+          <span style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1.1rem">Total</span>
+          <span style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:1.3rem;color:var(--gv-green)">${fmt(total)}</span>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label" style="font-size:0.78rem">Seu nome</label>
+          <input type="text" id="ck-nome" class="form-control" placeholder="Nome completo">
+        </div>
+        <div class="mb-3">
+          <label class="form-label" style="font-size:0.78rem">E-mail</label>
+          <input type="email" id="ck-email" class="form-control" placeholder="seu@email.com">
+        </div>
+        <div class="mb-4">
+          <label class="form-label" style="font-size:0.78rem">Forma de pagamento</label>
+          <select id="ck-pgto" class="form-select">
+            <option value="">Selecione...</option>
+            <option value="pix">💰 Pix (5% OFF)</option>
+            <option value="cartao">💳 Cartão de Crédito</option>
+            <option value="boleto">📄 Boleto Bancário</option>
+          </select>
+        </div>
+        <button class="btn-gv w-100 py-2" style="font-size:1rem;font-weight:700;border-radius:8px" onclick="finalizarPedido()">
+          <i class="bi bi-check-circle me-2"></i> Finalizar Pedido
+        </button>
+        <div class="mt-3 text-center" style="font-size:0.72rem;color:var(--gv-muted)">
+          <i class="bi bi-shield-lock me-1"></i> Compra 100% segura e criptografada
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function updateQty(id, qty) {
+  Cart.update(id, qty);
+  renderCart();
+}
+function removeItem(id) {
+  Cart.remove(id);
+  renderCart();
+}
+function clearCart() {
+  if (!confirm('Esvaziar o carrinho?')) return;
+  Cart.clear();
+  renderCart();
+}
+
+async function finalizarPedido() {
+  const nome  = document.getElementById('ck-nome')?.value?.trim();
+  const email = document.getElementById('ck-email')?.value?.trim();
+  const pgto  = document.getElementById('ck-pgto')?.value;
+  if (!nome || !email || !pgto) { showToast('Preencha todos os campos.', 'error'); return; }
+
+  const items = Cart.get();
+  let subtotal = Cart.total();
+  let desconto = 0;
+  if (pgto === 'pix') { desconto = subtotal * 0.05; }
+  const total = subtotal - desconto;
+
+  // Busca ou cria cliente
+  let { data: cliente } = await db.from('clientes').select('id').eq('email', email).single();
+  if (!cliente) {
+    const { data: novo } = await db.from('clientes').insert({ nome, email }).select('id').single();
+    cliente = novo;
+  }
+  if (!cliente) { showToast('Erro ao identificar cliente.', 'error'); return; }
+
+  const numero = 'PED' + Date.now();
+  const { data: pedido, error } = await db.from('pedidos').insert({
+    numero, cliente_id: cliente.id,
+    subtotal, desconto, frete: 0, total,
+    forma_pagamento: pgto, status: 'pendente'
+  }).select('id').single();
+
+  if (error || !pedido) { showToast('Erro ao finalizar pedido.', 'error'); return; }
+
+  const itens = items.map(i => ({
+    pedido_id: pedido.id,
+    produto_id: i.id,
+    quantidade: i.quantidade,
+    preco_unitario: i.preco_final,
+    subtotal: i.preco_final * i.quantidade
+  }));
+  await db.from('pedido_itens').insert(itens);
+
+  Cart.clear();
+  showToast(`Pedido ${numero} realizado com sucesso!`);
+  setTimeout(() => renderCart(), 500);
+}
+
+renderCart();
+</script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GameVault — A Sua Loja Gamer</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/loja.css">
+</head>
+<body>
+
+<div id="navbar-root"></div>
+<div id="app"></div>
+<div id="footer-root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.js"></script>
+<script src="js/app.js"></script>
+<script src="js/layout.js"></script>
+<script>
+document.getElementById('navbar-root').innerHTML = renderNavbar();
+document.getElementById('footer-root').innerHTML = renderFooter();
+Cart.updateBadge();
+
+async function loadHome() {
+  const app = document.getElementById('app');
+  app.innerHTML = `<div class="gv-loading"><div class="gv-spinner"></div>Carregando...</div>`;
+
+  const [
+    { data: plataformas },
+    { data: destaques },
+    { data: categorias },
+    { data: lancamentos }
+  ] = await Promise.all([
+    db.from('plataformas').select('id, nome').eq('ativo', true)
+      .order('nome'),
+    db.from('produtos').select('*, plataformas(nome), categorias(nome)')
+      .eq('ativo', true).eq('destaque', true).limit(8),
+    db.from('categorias').select('id, nome').eq('ativo', true).limit(12),
+    db.from('produtos').select('*, plataformas(nome), categorias(nome)')
+      .eq('ativo', true).order('created_at', { ascending: false }).limit(8)
+  ]);
+
+  // Contar produtos por plataforma e categoria
+  const { data: prodCount } = await db.from('produtos').select('plataforma_id').eq('ativo', true);
+  const platCount = {};
+  (prodCount || []).forEach(p => { platCount[p.plataforma_id] = (platCount[p.plataforma_id] || 0) + 1; });
+
+  const { data: catCount } = await db.from('produtos').select('categoria_id').eq('ativo', true);
+  const catC = {};
+  (catCount || []).forEach(p => { catC[p.categoria_id] = (catC[p.categoria_id] || 0) + 1; });
+
+  const icons = ['bi-joystick','bi-trophy','bi-people','bi-gun','bi-globe','bi-lightning','bi-puzzle','bi-music-note','bi-car-front','bi-sword'];
+
+  let html = `
+  <!-- HERO -->
+  <section class="hero">
+    <div class="container position-relative">
+      <div class="row align-items-center">
+        <div class="col-lg-6">
+          <div class="mb-2" style="color:var(--gv-accent);font-size:0.8rem;text-transform:uppercase;letter-spacing:3px;font-weight:600">
+            <i class="bi bi-controller me-1"></i> A Maior Loja Gamer
+          </div>
+          <h1 class="hero-title mb-3">Seu próximo jogo<br>está <span>aqui</span>.</h1>
+          <p style="color:var(--gv-muted);font-size:1rem;max-width:420px" class="mb-4">
+            Jogos, consoles e acessórios para Xbox, PlayStation e muito mais. Os melhores títulos com os melhores preços.
+          </p>
+          <div class="d-flex gap-3 flex-wrap">
+            <a href="catalogo.html" class="btn-gv px-4 py-2" style="border-radius:8px;font-size:0.95rem">
+              <i class="bi bi-grid me-1"></i> Ver Catálogo
+            </a>
+            <a href="catalogo.html?tipo=console" class="btn-outline-gv px-4 py-2">
+              <i class="bi bi-device-ssd me-1"></i> Consoles
+            </a>
+          </div>
+        </div>
+        <div class="col-lg-6 text-center d-none d-lg-block">
+          <div style="font-size:9rem;opacity:0.08;font-weight:900;line-height:1;color:var(--gv-accent)">GAME</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PLATAFORMAS -->
+  <section class="py-4" style="background:var(--gv-panel);border-bottom:1px solid var(--gv-border)">
+    <div class="container">
+      <div class="d-flex align-items-center gap-4 flex-wrap justify-content-center">
+        ${(plataformas || []).map(pl => `
+          <a href="catalogo.html?plataforma_id=${pl.id}"
+             class="text-decoration-none d-flex align-items-center gap-2 px-4 py-2 plat-pill"
+             style="color:var(--gv-muted);border:1px solid var(--gv-border);border-radius:30px;font-size:0.85rem;font-weight:500;transition:all 0.2s">
+            <i class="bi bi-controller"></i> ${pl.nome}
+            <span style="font-size:0.7rem;background:var(--gv-border);border-radius:10px;padding:0.1rem 0.4rem">${platCount[pl.id] || 0}</span>
+          </a>`).join('')}
+      </div>
+    </div>
+  </section>`;
+
+  // DESTAQUES
+  if (destaques && destaques.length > 0) {
+    html += `
+  <section class="py-5">
+    <div class="container">
+      <div class="d-flex align-items-center justify-content-between mb-4">
+        <h2 class="section-title mb-0"><i class="bi bi-star-fill me-2" style="color:var(--gv-yellow)"></i>Em <span>Destaque</span></h2>
+        <a href="catalogo.html" class="btn-outline-gv">Ver tudo</a>
+      </div>
+      <div class="row g-3">${destaques.map(renderProductCard).join('')}</div>
+    </div>
+  </section>`;
+  }
+
+  // CATEGORIAS
+  if (categorias && categorias.length > 0) {
+    html += `
+  <section class="py-5" style="background:var(--gv-panel);border-top:1px solid var(--gv-border);border-bottom:1px solid var(--gv-border)">
+    <div class="container">
+      <h2 class="section-title mb-4">Categorias</h2>
+      <div class="row g-3">
+        ${categorias.map((cat, i) => `
+        <div class="col-6 col-md-3 col-lg-2">
+          <a href="catalogo.html?categoria_id=${cat.id}" class="text-decoration-none">
+            <div class="cat-card" style="background:var(--gv-card);border:1px solid var(--gv-border);border-radius:12px;padding:1.25rem;text-align:center;transition:all 0.2s">
+              <div style="font-size:2rem;color:var(--gv-accent);margin-bottom:0.5rem"><i class="bi ${icons[i % icons.length]}"></i></div>
+              <div style="font-weight:600;font-size:0.88rem;color:var(--gv-text)">${cat.nome}</div>
+              <div style="font-size:0.72rem;color:var(--gv-muted)">${catC[cat.id] || 0} jogos</div>
+            </div>
+          </a>
+        </div>`).join('')}
+      </div>
+    </div>
+  </section>`;
+  }
+
+  // LANÇAMENTOS
+  if (lancamentos && lancamentos.length > 0) {
+    html += `
+  <section class="py-5">
+    <div class="container">
+      <div class="d-flex align-items-center justify-content-between mb-4">
+        <h2 class="section-title mb-0"><i class="bi bi-lightning-fill me-2" style="color:var(--gv-accent)"></i>Lança<span>mentos</span></h2>
+        <a href="catalogo.html?ordenar=lancamento" class="btn-outline-gv">Ver tudo</a>
+      </div>
+      <div class="row g-3">${lancamentos.map(renderProductCard).join('')}</div>
+    </div>
+  </section>`;
+  }
+
+  app.innerHTML = html;
+
+  // hover nas plataformas
+  document.querySelectorAll('.plat-pill').forEach(a => {
+    a.onmouseover = () => { a.style.borderColor = 'var(--gv-accent)'; a.style.color = 'var(--gv-accent)'; };
+    a.onmouseout  = () => { a.style.borderColor = 'var(--gv-border)'; a.style.color = 'var(--gv-muted)'; };
+  });
+  document.querySelectorAll('.cat-card').forEach(el => {
+    el.onmouseover = () => el.style.borderColor = 'var(--gv-accent)';
+    el.onmouseout  = () => el.style.borderColor = 'var(--gv-border)';
+  });
+
+  // cache de produtos
+  [...(destaques || []), ...(lancamentos || [])].forEach(p => { window._prodCache[p.id] = p; });
+}
+
+loadHome();
+</script>
+</body>
+</html>

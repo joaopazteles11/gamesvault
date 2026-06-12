@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login — GameVault</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --gv-dark:#080a10;--gv-panel:#0e1118;--gv-card:#141820;--gv-border:#1f2535;
+      --gv-accent:#00d4ff;--gv-green:#00ff88;--gv-red:#ff4466;--gv-text:#e8eaf0;--gv-muted:#6c7a96;
+    }
+    *{box-sizing:border-box;}
+    body{background:var(--gv-dark);color:var(--gv-text);font-family:'Inter',sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;}
+    body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 20% 50%,rgba(0,212,255,0.06) 0%,transparent 60%),radial-gradient(ellipse at 80% 20%,rgba(123,47,255,0.06) 0%,transparent 60%);}
+    .login-card{background:var(--gv-card);border:1px solid var(--gv-border);border-radius:16px;padding:2.5rem;width:100%;max-width:420px;position:relative;}
+    .brand{font-family:'Rajdhani',sans-serif;font-size:2rem;font-weight:700;color:var(--gv-accent);text-align:center;margin-bottom:0.25rem;}
+    .brand span{color:var(--gv-text);}
+    .subtitle{color:var(--gv-muted);text-align:center;font-size:0.85rem;margin-bottom:2rem;}
+    .form-control{background:var(--gv-dark);border:1px solid var(--gv-border);color:var(--gv-text);border-radius:8px;padding:0.75rem 1rem;width:100%;font-size:0.9rem;}
+    .form-control:focus{border-color:var(--gv-accent);outline:none;box-shadow:0 0 0 3px rgba(0,212,255,0.1);}
+    .form-control::placeholder{color:var(--gv-muted);}
+    .form-label{color:var(--gv-muted);font-size:0.78rem;font-weight:500;text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:0.3rem;}
+    .btn-gv{background:var(--gv-accent);color:#000;border:none;font-weight:700;width:100%;padding:0.75rem;border-radius:8px;font-size:1rem;font-family:'Rajdhani',sans-serif;letter-spacing:0.5px;transition:background 0.2s;cursor:pointer;}
+    .btn-gv:hover{background:#00b8d9;}
+    .input-group{display:flex;}
+    .input-group-text{background:var(--gv-dark);border:1px solid var(--gv-border);color:var(--gv-muted);padding:0.75rem 0.9rem;border-right:none;border-radius:8px 0 0 8px;}
+    .input-group .form-control{border-left:none;border-radius:0 8px 8px 0;}
+    .divider{display:flex;align-items:center;gap:1rem;color:var(--gv-muted);font-size:0.75rem;margin:1.5rem 0;}
+    .divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--gv-border);}
+    .alert-danger{background:rgba(255,68,102,0.08);border:1px solid rgba(255,68,102,0.3);color:var(--gv-red);font-size:0.85rem;border-radius:8px;padding:0.75rem 1rem;margin-bottom:1rem;}
+    .tabs{display:flex;background:var(--gv-dark);border-radius:8px;padding:4px;margin-bottom:1.5rem;border:1px solid var(--gv-border);}
+    .tab{flex:1;text-align:center;padding:0.5rem;cursor:pointer;border-radius:6px;font-size:0.85rem;font-weight:500;color:var(--gv-muted);border:none;background:none;transition:all 0.2s;}
+    .tab.active{background:var(--gv-accent);color:#000;font-weight:700;}
+    .mb-3{margin-bottom:1rem;} .mb-4{margin-bottom:1.5rem;}
+  </style>
+</head>
+<body>
+<div class="login-card">
+  <div class="brand"><i class="bi bi-controller"></i> Game<span>Vault</span></div>
+  <div class="subtitle">Acesse sua conta para continuar comprando</div>
+
+  <div class="tabs mb-4">
+    <button class="tab active" id="tab-login" onclick="showTab('login')">Entrar</button>
+    <button class="tab" id="tab-registro" onclick="showTab('registro')">Criar conta</button>
+  </div>
+
+  <div id="alert-box"></div>
+
+  <!-- FORM LOGIN -->
+  <div id="form-login">
+    <div class="mb-3">
+      <label class="form-label">E-mail</label>
+      <div class="input-group">
+        <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+        <input type="email" id="login-email" class="form-control" placeholder="seu@email.com">
+      </div>
+    </div>
+    <div class="mb-4">
+      <label class="form-label">Senha</label>
+      <div class="input-group">
+        <span class="input-group-text"><i class="bi bi-lock"></i></span>
+        <input type="password" id="login-senha" class="form-control" placeholder="••••••••">
+      </div>
+    </div>
+    <button class="btn-gv" onclick="doLogin()"><i class="bi bi-box-arrow-in-right me-2"></i> Entrar</button>
+
+    <div class="divider">ou acesse como</div>
+
+    <a href="admin/index.html"
+       style="display:flex;align-items:center;justify-content:center;gap:0.5rem;text-decoration:none;padding:0.5rem 1rem;border:1px solid var(--gv-border);border-radius:8px;color:var(--gv-muted);font-size:0.85rem;transition:all 0.2s"
+       onmouseover="this.style.borderColor='var(--gv-accent)';this.style.color='var(--gv-accent)'"
+       onmouseout="this.style.borderColor='var(--gv-border)';this.style.color='var(--gv-muted)'">
+      <i class="bi bi-shield-check"></i> Painel Administrativo
+    </a>
+  </div>
+
+  <!-- FORM REGISTRO -->
+  <div id="form-registro" style="display:none">
+    <div class="mb-3">
+      <label class="form-label">Nome completo</label>
+      <div class="input-group">
+        <span class="input-group-text"><i class="bi bi-person"></i></span>
+        <input type="text" id="reg-nome" class="form-control" placeholder="Seu nome">
+      </div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label">E-mail</label>
+      <div class="input-group">
+        <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+        <input type="email" id="reg-email" class="form-control" placeholder="seu@email.com">
+      </div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label">Senha</label>
+      <div class="input-group">
+        <span class="input-group-text"><i class="bi bi-lock"></i></span>
+        <input type="password" id="reg-senha" class="form-control" placeholder="Mínimo 8 caracteres" minlength="8">
+      </div>
+    </div>
+    <div class="mb-4">
+      <label class="form-label">Confirmar senha</label>
+      <div class="input-group">
+        <span class="input-group-text"><i class="bi bi-lock-fill"></i></span>
+        <input type="password" id="reg-confirm" class="form-control" placeholder="Repita a senha">
+      </div>
+    </div>
+    <button class="btn-gv" onclick="doRegistro()"><i class="bi bi-person-plus me-2"></i> Criar Conta</button>
+  </div>
+
+  <div class="text-center mt-4">
+    <a href="index.html" style="color:var(--gv-muted);font-size:0.8rem;text-decoration:none">
+      <i class="bi bi-arrow-left me-1"></i> Voltar à loja
+    </a>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.js"></script>
+<script>
+function showTab(tab) {
+  document.getElementById('form-login').style.display    = tab === 'login'    ? 'block' : 'none';
+  document.getElementById('form-registro').style.display = tab === 'registro' ? 'block' : 'none';
+  document.getElementById('tab-login').className    = 'tab' + (tab === 'login'    ? ' active' : '');
+  document.getElementById('tab-registro').className = 'tab' + (tab === 'registro' ? ' active' : '');
+}
+function showError(msg) {
+  document.getElementById('alert-box').innerHTML = `<div class="alert-danger"><i class="bi bi-exclamation-triangle me-2"></i>${msg}</div>`;
+}
+
+async function doLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const senha  = document.getElementById('login-senha').value;
+  if (!email || !senha) { showError('Preencha e-mail e senha.'); return; }
+  const { error } = await db.auth.signInWithPassword({ email, password: senha });
+  if (error) { showError('E-mail ou senha inválidos.'); return; }
+  window.location.href = 'index.html';
+}
+
+async function doRegistro() {
+  const nome    = document.getElementById('reg-nome').value.trim();
+  const email   = document.getElementById('reg-email').value.trim();
+  const senha   = document.getElementById('reg-senha').value;
+  const confirm = document.getElementById('reg-confirm').value;
+  if (!nome || !email || !senha) { showError('Preencha todos os campos.'); return; }
+  if (senha !== confirm) { showError('As senhas não coincidem.'); return; }
+  if (senha.length < 8) { showError('A senha deve ter no mínimo 8 caracteres.'); return; }
+  const { error } = await db.auth.signUp({ email, password: senha, options: { data: { nome } } });
+  if (error) { showError('Erro ao criar conta: ' + error.message); return; }
+  // Cria registro em clientes também
+  await db.from('clientes').insert({ nome, email });
+  window.location.href = 'index.html';
+}
+</script>
+</body>
+</html>

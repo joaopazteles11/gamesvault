@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Produtos — GameVault Admin</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/supabase.js"></script>
+<script src="js/layout.js"></script>
+<script>
+renderAdminLayout('Produtos', 'produtos');
+
+let allPlataformas = [], allCategorias = [], editingId = null;
+
+async function loadProdutos(busca = '') {
+  let q = db.from('produtos').select('*, plataformas(nome), categorias(nome)', { count: 'exact' }).order('nome');
+  if (busca) q = q.ilike('nome', `%${busca}%`);
+  const { data, count } = await q;
+
+  const [{ data: plats }, { data: cats }] = await Promise.all([
+    db.from('plataformas').select('id, nome').eq('ativo', true).order('nome'),
+    db.from('categorias').select('id, nome').eq('ativo', true).order('nome')
+  ]);
+  allPlataformas = plats || [];
+  allCategorias = cats || [];
+
+  const rows = (data || []).map(p => {
+    const pf = p.preco_promocional && p.preco_promocional < p.preco ? p.preco_promocional : p.preco;
+    const promo = p.preco_promocional && p.preco_promocional < p.preco;
+    return `<tr>
+      <td style="color:var(--gv-muted);font-size:0.8rem">${p.id}</td>
+      <td>${p.imagem ? `<img src="${p.imagem}" width="48" height="48" style="object-fit:cover;border-radius:6px;border:1px solid var(--gv-border)">` : `<div style="width:48px;height:48px;background:var(--gv-border);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--gv-muted)"><i class="bi bi-controller"></i></div>`}</td>
+      <td>
+        <div style="font-weight:500;font-size:0.88rem">${p.nome}</div>
+        ${promo ? `<span style="font-size:0.68rem;color:var(--gv-red);font-weight:600">PROMOÇÃO</span>` : ''}
+      </td>
+      <td style="font-size:0.82rem;color:var(--gv-muted)">${p.plataformas?.nome || '—'}</td>
+      <td style="font-size:0.82rem;color:var(--gv-muted)">${p.categorias?.nome || '—'}</td>
+      <td><span style="font-size:0.72rem;text-transform:uppercase;letter-spacing:0.5px;color:var(--gv-accent)">${p.tipo}</span></td>
+      <td>
+        ${promo ? `<div style="font-size:0.75rem;text-decoration:line-through;color:var(--gv-muted)">${fmt(p.preco)}</div><div style="font-family:'Rajdhani',sans-serif;font-weight:700;color:var(--gv-green)">${fmt(pf)}</div>` : `<div style="font-family:'Rajdhani',sans-serif;font-weight:700">${fmt(p.preco)}</div>`}
+      </td>
+      <td>
+        <span style="font-weight:600;color:${p.estoque <= 5 ? 'var(--gv-red)' : p.estoque <= 15 ? 'var(--gv-yellow)' : 'var(--gv-green)'}">${p.estoque}</span>
+      </td>
+      <td>${p.ativo ? `<span class="badge-status" style="background:rgba(0,255,136,0.1);color:var(--gv-green)">Ativo</span>` : `<span class="badge-status" style="background:rgba(255,68,102,0.1);color:var(--gv-red)">Inativo</span>`}</td>
+      <td>
+        <button class="btn-outline-gv btn-sm" onclick="openEdit(${p.id})"><i class="bi bi-pencil"></i></button>
+      </td>
+      <td>
+        <button class="btn-sm" style="background:rgba(255,68,102,0.1);border:1px solid rgba(255,68,102,0.3);color:var(--gv-red);border-radius:6px;cursor:pointer" onclick="deleteProduto(${p.id},'${p.nome.replace(/'/g,"\\'")}')"><i class="bi bi-trash"></i></button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('page-content').innerHTML = `
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <h4 style="font-family:'Rajdhani',sans-serif;font-weight:700;margin:0">Produtos</h4>
+      <div style="color:var(--gv-muted);font-size:0.82rem">${count || 0} produto(s)</div>
+    </div>
+    <button class="btn-gv" onclick="openNew()"><i class="bi bi-plus-circle me-2"></i> Novo Produto</button>
+  </div>
+  <div class="card-gv mb-3">
+    <div style="padding:1rem 1.25rem;display:flex;gap:0.75rem;flex-wrap:wrap">
+      <input type="text" id="srch" class="form-control flex-grow-1" placeholder="Buscar produto..." style="flex:1;min-width:200px">
+      <button class="btn-gv" onclick="loadProdutos(document.getElementById('srch').value)"><i class="bi bi-search me-1"></i> Buscar</button>
+      <button class="btn-outline-gv" onclick="loadProdutos()"><i class="bi bi-x"></i></button>
+    </div>
+  </div>
+  <div class="card-gv">
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead><tr><th>#</th><th>Img</th><th>Nome</th><th>Plataforma</th><th>Categoria</th><th>Tipo</th><th>Preço</th><th>Estoque</th><th>Status</th><th colspan="2">Ações</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="11" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhum produto encontrado.</td></tr>`}</tbody>
+      </table>
+    </div>
+  </div>`;
+
+  // Auto-open form if ?novo=1
+  if (new URLSearchParams(location.search).get('novo') === '1') openNew();
+}
+
+function buildForm(p = {}) {
+  const platOpts = allPlataformas.map(pl => `<option value="${pl.id}" ${p.plataforma_id == pl.id ? 'selected' : ''}>${pl.nome}</option>`).join('');
+  const catOpts  = allCategorias.map(c  => `<option value="${c.id}"  ${p.categoria_id  == c.id  ? 'selected' : ''}>${c.nome}</option>`).join('');
+  const tipos = ['jogo','console','acessorio'].map(t => `<option value="${t}" ${(p.tipo||'jogo')===t?'selected':''}>${t.charAt(0).toUpperCase()+t.slice(1)}</option>`).join('');
+  const etarias = ['', 'Livre','10','12','14','16','18'].map(e => `<option value="${e}" ${(p.classificacao_etaria||'')==e?'selected':''}>${e||'Não definida'}</option>`).join('');
+
+  return `
+  <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+    <div class="modal-box" style="max-width:720px">
+      <div class="modal-header">
+        <h5>${editingId ? 'Editar Produto' : 'Novo Produto'}</h5>
+        <button onclick="closeModal()" style="background:none;border:none;color:var(--gv-muted);font-size:1.2rem;cursor:pointer"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3"><label class="form-label">Nome *</label><input type="text" id="f-nome" class="form-control" value="${p.nome||''}" placeholder="Ex: God of War Ragnarök"></div>
+        <div class="mb-3"><label class="form-label">Descrição</label><textarea id="f-desc" class="form-control" rows="3" placeholder="Descreva o produto...">${p.descricao||''}</textarea></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.75rem" class="mb-3">
+          <div><label class="form-label">Preço (R$) *</label><input type="number" id="f-preco" class="form-control" step="0.01" min="0" value="${p.preco||''}"></div>
+          <div><label class="form-label">Preço Promocional</label><input type="number" id="f-promo" class="form-control" step="0.01" min="0" value="${p.preco_promocional||''}"></div>
+          <div><label class="form-label">Estoque *</label><input type="number" id="f-estoque" class="form-control" min="0" value="${p.estoque||0}"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem" class="mb-3">
+          <div><label class="form-label">Tipo *</label><select id="f-tipo" class="form-select">${tipos}</select></div>
+          <div><label class="form-label">Classificação Etária</label><select id="f-etaria" class="form-select">${etarias}</select></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem" class="mb-3">
+          <div><label class="form-label">Plataforma</label><select id="f-plat" class="form-select"><option value="">Nenhuma</option>${platOpts}</select></div>
+          <div><label class="form-label">Categoria</label><select id="f-cat" class="form-select"><option value="">Nenhuma</option>${catOpts}</select></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem" class="mb-3">
+          <div><label class="form-label">Desenvolvedora</label><input type="text" id="f-dev" class="form-control" value="${p.desenvolvedora||''}"></div>
+          <div><label class="form-label">Distribuidora</label><input type="text" id="f-dist" class="form-control" value="${p.distribuidora||''}"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem" class="mb-3">
+          <div><label class="form-label">Data de Lançamento</label><input type="date" id="f-data" class="form-control" value="${p.data_lancamento||''}"></div>
+          <div><label class="form-label">URL da Imagem</label><input type="text" id="f-img" class="form-control" value="${p.imagem||''}" placeholder="https://..."></div>
+        </div>
+        <div style="display:flex;gap:1.5rem">
+          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.88rem;color:var(--gv-muted)">
+            <input type="checkbox" id="f-destaque" ${p.destaque?'checked':''}> Destaque
+          </label>
+          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.88rem;color:var(--gv-muted)">
+            <input type="checkbox" id="f-ativo" ${p.ativo!==false?'checked':''}> Ativo
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-outline-gv" onclick="closeModal()">Cancelar</button>
+        <button class="btn-gv" onclick="saveProduto()"><i class="bi bi-check me-1"></i> Salvar</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function openNew() { editingId = null; document.body.insertAdjacentHTML('beforeend', buildForm()); }
+
+async function openEdit(id) {
+  const { data: p } = await db.from('produtos').select('*').eq('id', id).single();
+  editingId = id;
+  document.body.insertAdjacentHTML('beforeend', buildForm(p));
+}
+
+function getVal(id) { return document.getElementById(id)?.value?.trim() || null; }
+function getNum(id) { const v = document.getElementById(id)?.value; return v ? Number(v) : null; }
+function getChk(id) { return document.getElementById(id)?.checked; }
+
+async function saveProduto() {
+  const nome = getVal('f-nome');
+  const preco = getNum('f-preco');
+  const estoque = getNum('f-estoque');
+  if (!nome || preco == null || estoque == null) { showAdminAlert('Preencha os campos obrigatórios.', 'danger'); return; }
+
+  const payload = {
+    nome, preco, estoque,
+    descricao: getVal('f-desc'),
+    preco_promocional: getNum('f-promo'),
+    tipo: getVal('f-tipo') || 'jogo',
+    classificacao_etaria: getVal('f-etaria'),
+    plataforma_id: getNum('f-plat'),
+    categoria_id: getNum('f-cat'),
+    desenvolvedora: getVal('f-dev'),
+    distribuidora: getVal('f-dist'),
+    data_lancamento: getVal('f-data'),
+    imagem: getVal('f-img'),
+    destaque: getChk('f-destaque'),
+    ativo: getChk('f-ativo')
+  };
+
+  let error;
+  if (editingId) {
+    ({ error } = await db.from('produtos').update(payload).eq('id', editingId));
+  } else {
+    ({ error } = await db.from('produtos').insert(payload));
+  }
+
+  if (error) { showAdminAlert('Erro: ' + error.message, 'danger'); return; }
+  closeModal();
+  showAdminAlert(editingId ? 'Produto atualizado!' : 'Produto criado!');
+  loadProdutos();
+}
+
+async function deleteProduto(id, nome) {
+  if (!confirm(`Excluir "${nome}"?`)) return;
+  const { error } = await db.from('produtos').delete().eq('id', id);
+  if (error) { showAdminAlert('Erro ao excluir.', 'danger'); return; }
+  showAdminAlert('Produto excluído!');
+  loadProdutos();
+}
+
+loadProdutos();
+</script>
+</body>
+</html>

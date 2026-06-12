@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Produto — GameVault</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/loja.css">
+</head>
+<body>
+<div id="navbar-root"></div>
+<div id="app" class="container py-4"></div>
+<div id="footer-root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase.js"></script>
+<script src="js/app.js"></script>
+<script src="js/layout.js"></script>
+<script>
+document.getElementById('navbar-root').innerHTML = renderNavbar();
+document.getElementById('footer-root').innerHTML = renderFooter();
+Cart.updateBadge();
+
+const id = new URLSearchParams(location.search).get('id');
+
+async function loadProduto() {
+  const app = document.getElementById('app');
+  if (!id) { app.innerHTML = `<p style="color:var(--gv-red)">Produto não encontrado.</p>`; return; }
+  app.innerHTML = `<div class="gv-loading"><div class="gv-spinner"></div>Carregando...</div>`;
+
+  const { data: p } = await db.from('produtos')
+    .select('*, plataformas(nome), categorias(nome)')
+    .eq('id', id).single();
+
+  if (!p) { app.innerHTML = `<p style="color:var(--gv-red)">Produto não encontrado.</p>`; return; }
+  document.title = `${p.nome} — GameVault`;
+  window._prodCache[p.id] = p;
+
+  const pf = precoFinal(p);
+  const promo = temPromocao(p);
+  const pct = promo ? Math.round((1 - pf / p.preco) * 100) : 0;
+
+  const imgHtml = p.imagem
+    ? `<img src="${p.imagem}" alt="${p.nome}" style="width:100%;height:100%;object-fit:cover">`
+    : `<div style="text-align:center;color:var(--gv-muted)"><i class="bi bi-controller" style="font-size:5rem"></i><div style="font-size:0.8rem;margin-top:0.5rem">Sem imagem</div></div>`;
+
+  const priceBlock = promo ? `
+    <div style="color:var(--gv-muted);font-size:0.85rem;text-decoration:line-through">${fmt(p.preco)}</div>
+    <div style="font-family:'Rajdhani',sans-serif;font-size:2.5rem;font-weight:700;color:var(--gv-green);line-height:1">${fmt(pf)}</div>
+    <div style="margin-top:0.3rem"><span class="badge-promo">${pct}% OFF</span></div>` :
+    `<div style="font-family:'Rajdhani',sans-serif;font-size:2.5rem;font-weight:700;color:var(--gv-text);line-height:1">${fmt(pf)}</div>`;
+
+  const estoqueHtml = p.estoque > 0
+    ? `<div style="margin-top:0.75rem;font-size:0.8rem;color:var(--gv-muted)"><i class="bi bi-check-circle-fill" style="color:var(--gv-green)"></i> Em estoque (${p.estoque} unidades)</div>`
+    : `<div style="margin-top:0.75rem;font-size:0.8rem;color:var(--gv-red)"><i class="bi bi-x-circle-fill"></i> Fora de estoque</div>`;
+
+  const addBtn = p.estoque > 0 ? `
+    <div style="display:flex;gap:1rem;margin-bottom:1rem">
+      <div style="display:flex;align-items:center;background:var(--gv-card);border:1px solid var(--gv-border);border-radius:8px;overflow:hidden">
+        <button type="button" onclick="changeQty(-1)" style="background:none;border:none;color:var(--gv-text);padding:0.5rem 0.9rem;cursor:pointer;font-size:1rem">−</button>
+        <input type="number" id="qty" value="1" min="1" max="${p.estoque}" style="width:50px;background:none;border:none;color:var(--gv-text);text-align:center;font-weight:600;font-size:1rem">
+        <button type="button" onclick="changeQty(1)" style="background:none;border:none;color:var(--gv-text);padding:0.5rem 0.9rem;cursor:pointer;font-size:1rem">+</button>
+      </div>
+      <button class="btn-gv flex-grow-1 py-2" style="border-radius:8px" onclick="addProdutoCart()">
+        <i class="bi bi-bag-plus me-2"></i> Adicionar ao Carrinho
+      </button>
+    </div>` :
+    `<div class="alert-danger" style="margin-bottom:1rem"><i class="bi bi-exclamation-triangle me-2"></i>Produto esgotado. Verifique outros títulos.</div>`;
+
+  const fichas = [
+    p.desenvolvedora ? `<div><span style="color:var(--gv-muted)">Desenvolvedora:</span> <span style="color:var(--gv-text)">${p.desenvolvedora}</span></div>` : '',
+    p.distribuidora  ? `<div><span style="color:var(--gv-muted)">Distribuidora:</span> <span style="color:var(--gv-text)">${p.distribuidora}</span></div>` : '',
+    p.tipo           ? `<div><span style="color:var(--gv-muted)">Tipo:</span> <span style="color:var(--gv-text)">${p.tipo.charAt(0).toUpperCase()+p.tipo.slice(1)}</span></div>` : '',
+    p.data_lancamento? `<div><span style="color:var(--gv-muted)">Lançamento:</span> <span style="color:var(--gv-text)">${new Date(p.data_lancamento).toLocaleDateString('pt-BR')}</span></div>` : '',
+  ].filter(Boolean).join('');
+
+  // Relacionados
+  let relHtml = '';
+  if (p.plataforma_id || p.categoria_id) {
+    let rq = db.from('produtos').select('*, plataformas(nome)').eq('ativo', true).neq('id', p.id).limit(4);
+    if (p.plataforma_id) rq = rq.eq('plataforma_id', p.plataforma_id);
+    const { data: rel } = await rq;
+    if (rel && rel.length > 0) {
+      rel.forEach(r => { r.preco_final = precoFinal(r); window._prodCache[r.id] = r; });
+      relHtml = `
+      <div class="mt-5">
+        <h3 class="section-title mb-4">Você também pode gostar</h3>
+        <div class="row g-3">${rel.map(renderProductCard).join('')}</div>
+      </div>`;
+    }
+  }
+
+  app.innerHTML = `
+  <nav style="font-size:0.82rem;color:var(--gv-muted)" class="mb-4">
+    <a href="index.html" style="color:var(--gv-muted);text-decoration:none">Início</a>
+    <span class="mx-2">/</span>
+    <a href="catalogo.html" style="color:var(--gv-muted);text-decoration:none">Catálogo</a>
+    <span class="mx-2">/</span>
+    <span style="color:var(--gv-text)">${p.nome}</span>
+  </nav>
+
+  <div class="row g-4">
+    <div class="col-md-5">
+      <div style="background:var(--gv-card);border:1px solid var(--gv-border);border-radius:12px;overflow:hidden;aspect-ratio:1;display:flex;align-items:center;justify-content:center">
+        ${imgHtml}
+      </div>
+    </div>
+    <div class="col-md-7">
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        ${p.plataformas ? `<span style="background:rgba(0,212,255,0.1);color:var(--gv-accent);border:1px solid rgba(0,212,255,0.3);border-radius:20px;padding:0.2rem 0.75rem;font-size:0.78rem;font-weight:600"><i class="bi bi-controller me-1"></i>${p.plataformas.nome}</span>` : ''}
+        ${p.categorias  ? `<span style="background:rgba(123,47,255,0.1);color:#b084ff;border:1px solid rgba(123,47,255,0.3);border-radius:20px;padding:0.2rem 0.75rem;font-size:0.78rem">${p.categorias.nome}</span>` : ''}
+        ${p.classificacao_etaria ? `<span style="background:var(--gv-card);border:1px solid var(--gv-border);border-radius:4px;padding:0.15rem 0.5rem;font-size:0.8rem;font-weight:700">${p.classificacao_etaria}+</span>` : ''}
+      </div>
+      <h1 style="font-family:'Rajdhani',sans-serif;font-size:2rem;font-weight:700;color:var(--gv-text);margin-bottom:0.5rem">${p.nome}</h1>
+      ${p.desenvolvedora ? `<div style="color:var(--gv-muted);font-size:0.85rem;margin-bottom:1.5rem">por <span style="color:var(--gv-text);font-weight:500">${p.desenvolvedora}</span>${p.data_lancamento ? ' · '+new Date(p.data_lancamento).toLocaleDateString('pt-BR') : ''}</div>` : ''}
+      <div style="background:var(--gv-card);border:1px solid var(--gv-border);border-radius:10px;padding:1.25rem;margin-bottom:1.5rem">
+        ${priceBlock}${estoqueHtml}
+      </div>
+      ${addBtn}
+      <div style="font-size:0.82rem;color:var(--gv-muted);display:grid;grid-template-columns:1fr 1fr;gap:0.4rem 1rem;margin-top:1rem">${fichas}</div>
+    </div>
+  </div>
+
+  ${p.descricao ? `
+  <div class="mt-5" style="background:var(--gv-card);border:1px solid var(--gv-border);border-radius:12px;padding:1.5rem">
+    <h3 style="font-family:'Rajdhani',sans-serif;font-size:1.2rem;font-weight:700;color:var(--gv-accent);margin-bottom:1rem"><i class="bi bi-file-text me-2"></i>Descrição</h3>
+    <p style="color:var(--gv-muted);line-height:1.8;white-space:pre-line">${p.descricao}</p>
+  </div>` : ''}
+
+  ${relHtml}`;
+}
+
+function changeQty(d) {
+  const el = document.getElementById('qty');
+  const v = parseInt(el.value) + d;
+  if (v >= 1 && v <= parseInt(el.max)) el.value = v;
+}
+
+function addProdutoCart() {
+  const p = window._prodCache[id];
+  if (!p) return;
+  const qty = parseInt(document.getElementById('qty')?.value || 1);
+  p.preco_final = precoFinal(p);
+  Cart.add(p, qty);
+  showToast(`"${p.nome}" adicionado ao carrinho!`);
+}
+
+loadProduto();
+</script>
+</body>
+</html>
