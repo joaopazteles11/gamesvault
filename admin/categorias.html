@@ -29,6 +29,7 @@
   </div>
 </div>
 
+<!-- Modal dedicado fora do page-content -->
 <div id="modal-root"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -37,13 +38,16 @@
 <script>
 renderAdminLayout('Categorias', 'categorias');
 
-let editingId = null;
+// Estado do modal — armazenado no dataset do modal-root para ser imune a re-renders
+function setModalId(id) { document.getElementById('modal-root').dataset.editingId = (id ?? ''); }
+function getModalId()   { const v = document.getElementById('modal-root').dataset.editingId; return v === '' ? null : Number(v); }
 
-async function load(busca) {
-  busca = busca || document.getElementById('srch')?.value?.trim() || '';
+async function load() {
+  const busca = document.getElementById('srch')?.value?.trim() || '';
   let q = db.from('categorias').select('*', { count: 'exact' }).order('nome');
   if (busca) q = q.ilike('nome', `%${busca}%`);
-  const { data, count } = await q;
+  const { data, count, error } = await q;
+  if (error) { showAdminAlert('Erro ao carregar: ' + error.message, 'danger'); return; }
 
   const rows = (data || []).map(c => `
   <tr>
@@ -55,7 +59,7 @@ async function load(busca) {
       : '<span class="badge-status" style="background:rgba(255,68,102,0.1);color:var(--gv-red)">Inativo</span>'}</td>
     <td><button class="btn-outline-gv btn-sm" onclick="openEdit(${c.id})"><i class="bi bi-pencil"></i> Editar</button></td>
     <td><button class="btn-sm" style="background:rgba(255,68,102,0.1);border:1px solid rgba(255,68,102,0.3);color:var(--gv-red);border-radius:6px;cursor:pointer;padding:0.3rem 0.6rem"
-        onclick="del(${c.id}, '${c.nome.replace(/'/g, "\\'")}')"><i class="bi bi-trash"></i></button></td>
+        onclick="del(${c.id},'${c.nome.replace(/'/g,"\\'")}')"><i class="bi bi-trash"></i></button></td>
   </tr>`).join('');
 
   document.getElementById('page-content').innerHTML = `
@@ -77,30 +81,31 @@ async function load(busca) {
     <div class="table-responsive">
       <table class="table mb-0">
         <thead><tr><th>#</th><th>Nome</th><th>Descrição</th><th>Status</th><th colspan="2">Ações</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="6" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhuma categoria.</td></tr>`}</tbody>
+        <tbody>${rows || '<tr><td colspan="6" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhuma categoria.</td></tr>'}</tbody>
       </table>
     </div>
   </div>`;
 }
 
 function openNew() {
-  editingId = null;
-  showModal({});
+  setModalId(null);
+  renderModal({ nome:'', descricao:'', ativo:true });
 }
 
 async function openEdit(id) {
   const { data, error } = await db.from('categorias').select('*').eq('id', id).single();
   if (error || !data) { showAdminAlert('Erro ao carregar categoria.', 'danger'); return; }
-  editingId = id;
-  showModal(data);
+  setModalId(id);
+  renderModal(data);
 }
 
-function showModal(c) {
+function renderModal(c) {
+  const isEdit = getModalId() !== null;
   document.getElementById('modal-root').innerHTML = `
   <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
     <div class="modal-box" style="max-width:480px">
       <div class="modal-header">
-        <h5>${editingId ? 'Editar Categoria' : 'Nova Categoria'}</h5>
+        <h5><i class="bi bi-tags me-2" style="color:var(--gv-accent)"></i>${isEdit ? 'Editar Categoria' : 'Nova Categoria'}</h5>
         <button type="button" onclick="closeModal()" style="background:none;border:none;color:var(--gv-muted);font-size:1.2rem;cursor:pointer"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-body">
@@ -110,18 +115,20 @@ function showModal(c) {
         </div>
         <div class="mb-3">
           <label class="form-label">Descrição</label>
-          <textarea id="f-desc" class="form-control" rows="3" placeholder="Descrição opcional da categoria">${c.descricao || ''}</textarea>
+          <textarea id="f-desc" class="form-control" rows="3" placeholder="Descrição opcional">${c.descricao || ''}</textarea>
         </div>
         <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.88rem;color:var(--gv-muted)">
-          <input type="checkbox" id="f-ativo" ${c.ativo !== false ? 'checked' : ''}> Ativo
+          <input type="checkbox" id="f-ativo" ${c.ativo !== false ? 'checked' : ''}> Ativo (visível na loja)
         </label>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-outline-gv" onclick="closeModal()">Cancelar</button>
-        <button type="button" class="btn-gv" onclick="save()"><i class="bi bi-check me-1"></i> Salvar</button>
+        <button type="button" class="btn-gv" onclick="save()"><i class="bi bi-check me-1"></i> ${isEdit ? 'Atualizar' : 'Criar Categoria'}</button>
       </div>
     </div>
   </div>`;
+  // Foca no campo nome
+  setTimeout(() => document.getElementById('f-nome')?.focus(), 50);
 }
 
 function closeModal() {
@@ -130,22 +137,34 @@ function closeModal() {
 
 async function save() {
   const nome = document.getElementById('f-nome')?.value?.trim();
-  if (!nome) { showAdminAlert('Informe o nome da categoria.', 'danger'); return; }
+  if (!nome) { showAdminAlert('O campo Nome é obrigatório.', 'danger'); return; }
 
-  const payload = {
-    nome,
-    descricao: document.getElementById('f-desc')?.value?.trim() || null,
-    ativo:     document.getElementById('f-ativo')?.checked ?? true,
-  };
+  const descricao = document.getElementById('f-desc')?.value?.trim();
+  const ativo     = document.getElementById('f-ativo')?.checked ?? true;
+  const editingId = getModalId(); // lê do DOM, não de variável que pode estar stale
+
+  // Payload limpo — sem nulls desnecessários no insert
+  const payload = { nome, ativo };
+  if (descricao) payload.descricao = descricao;
+
+  console.log('[save] editingId:', editingId, '| payload:', payload);
 
   let error;
   if (editingId) {
-    ({ error } = await db.from('categorias').update(payload).eq('id', editingId));
+    // UPDATE
+    const res = await db.from('categorias').update(payload).eq('id', editingId);
+    error = res.error;
   } else {
-    ({ error } = await db.from('categorias').insert(payload));
+    // INSERT — garante que não há campo id no payload
+    const res = await db.from('categorias').insert(payload);
+    error = res.error;
   }
 
-  if (error) { showAdminAlert('Erro ao salvar: ' + error.message, 'danger'); return; }
+  if (error) {
+    console.error('[save] Supabase error:', error);
+    showAdminAlert('Erro ao salvar: ' + error.message, 'danger');
+    return;
+  }
 
   closeModal();
   showAdminAlert(editingId ? 'Categoria atualizada com sucesso!' : 'Categoria criada com sucesso!');
@@ -153,10 +172,10 @@ async function save() {
 }
 
 async function del(id, nome) {
-  if (!confirm(`Excluir a categoria "${nome}"?`)) return;
+  if (!confirm(`Excluir a categoria "${nome}"?\nProdutos vinculados perderão a associação.`)) return;
   const { error } = await db.from('categorias').delete().eq('id', id);
   if (error) { showAdminAlert('Erro ao excluir: ' + error.message, 'danger'); return; }
-  showAdminAlert('Categoria excluída!');
+  showAdminAlert('Categoria excluída com sucesso!');
   load();
 }
 

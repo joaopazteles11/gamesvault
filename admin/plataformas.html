@@ -29,7 +29,6 @@
   </div>
 </div>
 
-<!-- MODAL -->
 <div id="modal-root"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -38,13 +37,15 @@
 <script>
 renderAdminLayout('Plataformas', 'plataformas');
 
-let editingId = null;
+function setModalId(id) { document.getElementById('modal-root').dataset.editingId = (id ?? ''); }
+function getModalId()   { const v = document.getElementById('modal-root').dataset.editingId; return v === '' ? null : Number(v); }
 
-async function load(busca) {
-  busca = busca || document.getElementById('srch')?.value?.trim() || '';
+async function load() {
+  const busca = document.getElementById('srch')?.value?.trim() || '';
   let q = db.from('plataformas').select('*', { count: 'exact' }).order('nome');
   if (busca) q = q.ilike('nome', `%${busca}%`);
-  const { data, count } = await q;
+  const { data, count, error } = await q;
+  if (error) { showAdminAlert('Erro ao carregar: ' + error.message, 'danger'); return; }
 
   const rows = (data || []).map(p => `
   <tr>
@@ -57,7 +58,7 @@ async function load(busca) {
       : '<span class="badge-status" style="background:rgba(255,68,102,0.1);color:var(--gv-red)">Inativo</span>'}</td>
     <td><button class="btn-outline-gv btn-sm" onclick="openEdit(${p.id})"><i class="bi bi-pencil"></i> Editar</button></td>
     <td><button class="btn-sm" style="background:rgba(255,68,102,0.1);border:1px solid rgba(255,68,102,0.3);color:var(--gv-red);border-radius:6px;cursor:pointer;padding:0.3rem 0.6rem"
-        onclick="del(${p.id}, '${p.nome.replace(/'/g, "\\'")}')"><i class="bi bi-trash"></i></button></td>
+        onclick="del(${p.id},'${p.nome.replace(/'/g,"\\'")}')"><i class="bi bi-trash"></i></button></td>
   </tr>`).join('');
 
   document.getElementById('page-content').innerHTML = `
@@ -79,30 +80,31 @@ async function load(busca) {
     <div class="table-responsive">
       <table class="table mb-0">
         <thead><tr><th>#</th><th>Nome</th><th>Fabricante</th><th>Ano</th><th>Status</th><th colspan="2">Ações</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="7" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhuma plataforma.</td></tr>`}</tbody>
+        <tbody>${rows || '<tr><td colspan="7" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhuma plataforma.</td></tr>'}</tbody>
       </table>
     </div>
   </div>`;
 }
 
 function openNew() {
-  editingId = null;
-  showModal({});
+  setModalId(null);
+  renderModal({ nome:'', fabricante:'', ano_lancamento:'', imagem:'', ativo:true });
 }
 
 async function openEdit(id) {
   const { data, error } = await db.from('plataformas').select('*').eq('id', id).single();
   if (error || !data) { showAdminAlert('Erro ao carregar plataforma.', 'danger'); return; }
-  editingId = id;
-  showModal(data);
+  setModalId(id);
+  renderModal(data);
 }
 
-function showModal(p) {
+function renderModal(p) {
+  const isEdit = getModalId() !== null;
   document.getElementById('modal-root').innerHTML = `
-  <div class="modal-overlay" id="modal-overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
     <div class="modal-box" style="max-width:480px">
       <div class="modal-header">
-        <h5>${editingId ? 'Editar Plataforma' : 'Nova Plataforma'}</h5>
+        <h5><i class="bi bi-device-ssd me-2" style="color:var(--gv-accent)"></i>${isEdit ? 'Editar Plataforma' : 'Nova Plataforma'}</h5>
         <button type="button" onclick="closeModal()" style="background:none;border:none;color:var(--gv-muted);font-size:1.2rem;cursor:pointer"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-body">
@@ -116,22 +118,23 @@ function showModal(p) {
         </div>
         <div class="mb-3">
           <label class="form-label">Ano de Lançamento</label>
-          <input type="number" id="f-ano" class="form-control" value="${p.ano_lancamento || ''}" placeholder="Ex: 2020">
+          <input type="number" id="f-ano" class="form-control" value="${p.ano_lancamento || ''}" placeholder="Ex: 2020" min="1970" max="2099">
         </div>
         <div class="mb-3">
           <label class="form-label">URL da Imagem</label>
           <input type="text" id="f-img" class="form-control" value="${p.imagem || ''}" placeholder="https://...">
         </div>
         <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.88rem;color:var(--gv-muted)">
-          <input type="checkbox" id="f-ativo" ${p.ativo !== false ? 'checked' : ''}> Ativo
+          <input type="checkbox" id="f-ativo" ${p.ativo !== false ? 'checked' : ''}> Ativo (visível na loja)
         </label>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-outline-gv" onclick="closeModal()">Cancelar</button>
-        <button type="button" class="btn-gv" onclick="save()"><i class="bi bi-check me-1"></i> Salvar</button>
+        <button type="button" class="btn-gv" onclick="save()"><i class="bi bi-check me-1"></i> ${isEdit ? 'Atualizar' : 'Criar Plataforma'}</button>
       </div>
     </div>
   </div>`;
+  setTimeout(() => document.getElementById('f-nome')?.focus(), 50);
 }
 
 function closeModal() {
@@ -140,16 +143,23 @@ function closeModal() {
 
 async function save() {
   const nome = document.getElementById('f-nome')?.value?.trim();
-  if (!nome) { showAdminAlert('Informe o nome da plataforma.', 'danger'); return; }
+  if (!nome) { showAdminAlert('O campo Nome é obrigatório.', 'danger'); return; }
 
-  const ano = document.getElementById('f-ano')?.value?.trim();
-  const payload = {
-    nome,
-    fabricante:     document.getElementById('f-fab')?.value?.trim() || null,
-    ano_lancamento: ano ? parseInt(ano) : null,
-    imagem:         document.getElementById('f-img')?.value?.trim() || null,
-    ativo:          document.getElementById('f-ativo')?.checked ?? true,
-  };
+  const editingId = getModalId();
+
+  // Monta payload apenas com campos preenchidos
+  const payload = { nome, ativo: document.getElementById('f-ativo')?.checked ?? true };
+
+  const fab = document.getElementById('f-fab')?.value?.trim();
+  if (fab) payload.fabricante = fab;
+
+  const anoStr = document.getElementById('f-ano')?.value?.trim();
+  if (anoStr) payload.ano_lancamento = parseInt(anoStr);
+
+  const img = document.getElementById('f-img')?.value?.trim();
+  if (img) payload.imagem = img;
+
+  console.log('[save plataforma] editingId:', editingId, '| payload:', payload);
 
   let error;
   if (editingId) {
@@ -158,7 +168,11 @@ async function save() {
     ({ error } = await db.from('plataformas').insert(payload));
   }
 
-  if (error) { showAdminAlert('Erro ao salvar: ' + error.message, 'danger'); return; }
+  if (error) {
+    console.error('[save plataforma] error:', error);
+    showAdminAlert('Erro ao salvar: ' + error.message, 'danger');
+    return;
+  }
 
   closeModal();
   showAdminAlert(editingId ? 'Plataforma atualizada com sucesso!' : 'Plataforma criada com sucesso!');
@@ -166,10 +180,10 @@ async function save() {
 }
 
 async function del(id, nome) {
-  if (!confirm(`Excluir a plataforma "${nome}"? Produtos vinculados perderão a associação.`)) return;
+  if (!confirm(`Excluir a plataforma "${nome}"?\nProdutos vinculados perderão a associação.`)) return;
   const { error } = await db.from('plataformas').delete().eq('id', id);
   if (error) { showAdminAlert('Erro ao excluir: ' + error.message, 'danger'); return; }
-  showAdminAlert('Plataforma excluída!');
+  showAdminAlert('Plataforma excluída com sucesso!');
   load();
 }
 

@@ -37,27 +37,30 @@
 <script>
 renderAdminLayout('Produtos', 'produtos');
 
-let editingId = null;
-let allPlataformas = [];
-let allCategorias  = [];
+// Estado armazenado no DOM para ser imune a re-renders do page-content
+function setModalId(id) { document.getElementById('modal-root').dataset.editingId = (id ?? ''); }
+function getModalId()   { const v = document.getElementById('modal-root').dataset.editingId; return v === '' ? null : Number(v); }
 
-// Carrega plataformas e categorias uma vez
+let _plataformas = [];
+let _categorias  = [];
+
 async function loadMeta() {
   const [{ data: plats }, { data: cats }] = await Promise.all([
     db.from('plataformas').select('id, nome').eq('ativo', true).order('nome'),
     db.from('categorias').select('id, nome').eq('ativo', true).order('nome'),
   ]);
-  allPlataformas = plats || [];
-  allCategorias  = cats  || [];
+  _plataformas = plats || [];
+  _categorias  = cats  || [];
 }
 
-async function load(busca) {
-  busca = busca || document.getElementById('srch')?.value?.trim() || '';
+async function load() {
+  const busca = document.getElementById('srch')?.value?.trim() || '';
   let q = db.from('produtos')
     .select('*, plataformas(nome), categorias(nome)', { count: 'exact' })
     .order('nome');
   if (busca) q = q.ilike('nome', `%${busca}%`);
-  const { data, count } = await q;
+  const { data, count, error } = await q;
+  if (error) { showAdminAlert('Erro ao carregar: ' + error.message, 'danger'); return; }
 
   const rows = (data || []).map(p => {
     const pf    = p.preco_promocional && Number(p.preco_promocional) < Number(p.preco) ? p.preco_promocional : p.preco;
@@ -67,28 +70,24 @@ async function load(busca) {
       <td style="color:var(--gv-muted);font-size:0.8rem">${p.id}</td>
       <td>${p.imagem
         ? `<img src="${p.imagem}" width="48" height="48" style="object-fit:cover;border-radius:6px;border:1px solid var(--gv-border)">`
-        : `<div style="width:48px;height:48px;background:var(--gv-border);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--gv-muted)"><i class="bi bi-controller"></i></div>`}
-      </td>
+        : `<div style="width:48px;height:48px;background:var(--gv-border);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--gv-muted)"><i class="bi bi-controller"></i></div>`}</td>
       <td>
         <div style="font-weight:500;font-size:0.88rem">${p.nome}</div>
-        ${promo ? `<span style="font-size:0.68rem;color:var(--gv-red);font-weight:600">PROMOÇÃO</span>` : ''}
+        ${promo ? '<span style="font-size:0.68rem;color:var(--gv-red);font-weight:600">PROMOÇÃO</span>' : ''}
       </td>
       <td style="font-size:0.82rem;color:var(--gv-muted)">${p.plataformas?.nome || '—'}</td>
       <td style="font-size:0.82rem;color:var(--gv-muted)">${p.categorias?.nome || '—'}</td>
-      <td style="font-size:0.78rem;text-transform:uppercase;letter-spacing:0.5px;color:var(--gv-accent)">${p.tipo}</td>
-      <td>
-        ${promo
-          ? `<div style="font-size:0.75rem;text-decoration:line-through;color:var(--gv-muted)">${fmt(p.preco)}</div>
-             <div style="font-family:'Rajdhani',sans-serif;font-weight:700;color:var(--gv-green)">${fmt(pf)}</div>`
-          : `<div style="font-family:'Rajdhani',sans-serif;font-weight:700">${fmt(p.preco)}</div>`}
-      </td>
+      <td style="font-size:0.78rem;text-transform:uppercase;color:var(--gv-accent)">${p.tipo}</td>
+      <td>${promo
+        ? `<div style="font-size:0.75rem;text-decoration:line-through;color:var(--gv-muted)">${fmt(p.preco)}</div><div style="font-family:'Rajdhani',sans-serif;font-weight:700;color:var(--gv-green)">${fmt(pf)}</div>`
+        : `<div style="font-family:'Rajdhani',sans-serif;font-weight:700">${fmt(p.preco)}</div>`}</td>
       <td style="font-weight:600;color:${p.estoque <= 5 ? 'var(--gv-red)' : p.estoque <= 15 ? 'var(--gv-yellow)' : 'var(--gv-green)'}">${p.estoque}</td>
       <td>${p.ativo
         ? '<span class="badge-status" style="background:rgba(0,255,136,0.1);color:var(--gv-green)">Ativo</span>'
         : '<span class="badge-status" style="background:rgba(255,68,102,0.1);color:var(--gv-red)">Inativo</span>'}</td>
       <td><button class="btn-outline-gv btn-sm" onclick="openEdit(${p.id})"><i class="bi bi-pencil"></i> Editar</button></td>
       <td><button class="btn-sm" style="background:rgba(255,68,102,0.1);border:1px solid rgba(255,68,102,0.3);color:var(--gv-red);border-radius:6px;cursor:pointer;padding:0.3rem 0.6rem"
-          onclick="del(${p.id}, '${p.nome.replace(/'/g, "\\'")}')"><i class="bi bi-trash"></i></button></td>
+          onclick="del(${p.id},'${p.nome.replace(/'/g,"\\'")}')"><i class="bi bi-trash"></i></button></td>
     </tr>`;
   }).join('');
 
@@ -102,7 +101,7 @@ async function load(busca) {
   </div>
   <div class="card-gv mb-3">
     <div style="padding:1rem 1.25rem;display:flex;gap:0.75rem;flex-wrap:wrap">
-      <input type="text" id="srch" class="form-control flex-grow-1" placeholder="Buscar produto por nome..." value="${busca}" style="min-width:200px">
+      <input type="text" id="srch" class="form-control flex-grow-1" placeholder="Buscar produto..." value="${busca}" style="min-width:200px">
       <button class="btn-gv" onclick="load()"><i class="bi bi-search"></i> Buscar</button>
       <button class="btn-outline-gv" onclick="document.getElementById('srch').value='';load()"><i class="bi bi-x"></i> Limpar</button>
     </div>
@@ -110,46 +109,45 @@ async function load(busca) {
   <div class="card-gv">
     <div class="table-responsive">
       <table class="table mb-0">
-        <thead>
-          <tr><th>#</th><th>Img</th><th>Nome</th><th>Plataforma</th><th>Categoria</th><th>Tipo</th><th>Preço</th><th>Estoque</th><th>Status</th><th colspan="2">Ações</th></tr>
-        </thead>
-        <tbody>${rows || `<tr><td colspan="11" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhum produto encontrado.</td></tr>`}</tbody>
+        <thead><tr><th>#</th><th>Img</th><th>Nome</th><th>Plataforma</th><th>Categoria</th><th>Tipo</th><th>Preço</th><th>Estoque</th><th>Status</th><th colspan="2">Ações</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="11" class="text-center" style="color:var(--gv-muted);padding:2rem">Nenhum produto encontrado.</td></tr>'}</tbody>
       </table>
     </div>
   </div>`;
 }
 
 function openNew() {
-  editingId = null;
-  showModal({});
+  setModalId(null);
+  renderModal({ tipo:'jogo', ativo:true, destaque:false, estoque:0 });
 }
 
 async function openEdit(id) {
   const { data, error } = await db.from('produtos').select('*').eq('id', id).single();
   if (error || !data) { showAdminAlert('Erro ao carregar produto.', 'danger'); return; }
-  editingId = id;
-  showModal(data);
+  setModalId(id);
+  renderModal(data);
 }
 
-function showModal(p) {
-  const platOpts = allPlataformas.map(pl =>
-    `<option value="${pl.id}" ${Number(p.plataforma_id) === pl.id ? 'selected' : ''}>${pl.nome}</option>`
-  ).join('');
-  const catOpts = allCategorias.map(c =>
-    `<option value="${c.id}" ${Number(p.categoria_id) === c.id ? 'selected' : ''}>${c.nome}</option>`
-  ).join('');
-  const tipoOpts = ['jogo','console','acessorio'].map(t =>
-    `<option value="${t}" ${(p.tipo || 'jogo') === t ? 'selected' : ''}>${t.charAt(0).toUpperCase() + t.slice(1)}</option>`
+function sel(opts, val) {
+  return opts.map(o => `<option value="${o.id}" ${Number(val) === o.id ? 'selected' : ''}>${o.nome}</option>`).join('');
+}
+
+function renderModal(p) {
+  const isEdit    = getModalId() !== null;
+  const platOpts  = sel(_plataformas, p.plataforma_id);
+  const catOpts   = sel(_categorias,  p.categoria_id);
+  const tipoOpts  = ['jogo','console','acessorio'].map(t =>
+    `<option value="${t}" ${(p.tipo||'jogo')===t?'selected':''}>${t.charAt(0).toUpperCase()+t.slice(1)}</option>`
   ).join('');
   const etariaOpts = ['','Livre','10','12','14','16','18'].map(e =>
-    `<option value="${e}" ${(p.classificacao_etaria || '') === e ? 'selected' : ''}>${e || 'Não definida'}</option>`
+    `<option value="${e}" ${(p.classificacao_etaria||'')===e?'selected':''}>${e||'Não definida'}</option>`
   ).join('');
 
   document.getElementById('modal-root').innerHTML = `
   <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
     <div class="modal-box" style="max-width:720px">
       <div class="modal-header">
-        <h5><i class="bi bi-box-seam me-2" style="color:var(--gv-accent)"></i>${editingId ? 'Editar Produto' : 'Novo Produto'}</h5>
+        <h5><i class="bi bi-box-seam me-2" style="color:var(--gv-accent)"></i>${isEdit ? 'Editar Produto' : 'Novo Produto'}</h5>
         <button type="button" onclick="closeModal()" style="background:none;border:none;color:var(--gv-muted);font-size:1.2rem;cursor:pointer"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="modal-body">
@@ -171,7 +169,7 @@ function showModal(p) {
           </div>
           <div>
             <label class="form-label">Preço Promocional (R$)</label>
-            <input type="number" id="f-promo" class="form-control" step="0.01" min="0" value="${p.preco_promocional || ''}" placeholder="0,00 (opcional)">
+            <input type="number" id="f-promo" class="form-control" step="0.01" min="0" value="${p.preco_promocional || ''}" placeholder="Deixe vazio se não houver">
           </div>
           <div>
             <label class="form-label">Estoque *</label>
@@ -227,7 +225,7 @@ function showModal(p) {
           </div>
         </div>
 
-        <div style="display:flex;gap:2rem;margin-top:0.5rem">
+        <div style="display:flex;gap:2rem">
           <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;font-size:0.88rem;color:var(--gv-muted)">
             <input type="checkbox" id="f-destaque" ${p.destaque ? 'checked' : ''}> Destaque na home
           </label>
@@ -239,10 +237,11 @@ function showModal(p) {
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-outline-gv" onclick="closeModal()">Cancelar</button>
-        <button type="button" class="btn-gv" onclick="save()"><i class="bi bi-check me-1"></i> Salvar Produto</button>
+        <button type="button" class="btn-gv" onclick="save()"><i class="bi bi-check me-1"></i> ${isEdit ? 'Atualizar Produto' : 'Criar Produto'}</button>
       </div>
     </div>
   </div>`;
+  setTimeout(() => document.getElementById('f-nome')?.focus(), 50);
 }
 
 function closeModal() {
@@ -250,38 +249,45 @@ function closeModal() {
 }
 
 function gv(id)  { return document.getElementById(id)?.value?.trim() || null; }
-function gn(id)  { const v = document.getElementById(id)?.value; return v !== '' && v != null ? Number(v) : null; }
+function gn(id)  { const v = document.getElementById(id)?.value?.trim(); return v ? Number(v) : null; }
 function gck(id) { return document.getElementById(id)?.checked ?? false; }
 
 async function save() {
-  const nome   = gv('f-nome');
-  const preco  = gn('f-preco');
-  const estoque = document.getElementById('f-estoque')?.value;
+  const nome    = gv('f-nome');
+  const precoV  = document.getElementById('f-preco')?.value?.trim();
+  const estoqV  = document.getElementById('f-estoque')?.value?.trim();
 
-  if (!nome)            { showAdminAlert('O campo Nome é obrigatório.', 'danger'); return; }
-  if (preco === null)   { showAdminAlert('O campo Preço é obrigatório.', 'danger'); return; }
-  if (estoque === '')   { showAdminAlert('O campo Estoque é obrigatório.', 'danger'); return; }
+  if (!nome)   { showAdminAlert('O campo Nome é obrigatório.', 'danger'); return; }
+  if (!precoV) { showAdminAlert('O campo Preço é obrigatório.', 'danger'); return; }
+  if (estoqV === '' || estoqV == null) { showAdminAlert('O campo Estoque é obrigatório.', 'danger'); return; }
 
+  const editingId = getModalId();
+
+  // Payload base — apenas campos obrigatórios garantidos
   const payload = {
     nome,
-    descricao:           gv('f-desc'),
-    preco,
-    preco_promocional:   gn('f-promo'),
-    estoque:             parseInt(estoque),
-    tipo:                gv('f-tipo') || 'jogo',
-    classificacao_etaria: gv('f-etaria'),
-    plataforma_id:       gn('f-plat'),
-    categoria_id:        gn('f-cat'),
-    desenvolvedora:      gv('f-dev'),
-    distribuidora:       gv('f-dist'),
-    data_lancamento:     gv('f-data'),
-    imagem:              gv('f-img'),
-    destaque:            gck('f-destaque'),
-    ativo:               gck('f-ativo'),
+    preco:    Number(precoV),
+    estoque:  parseInt(estoqV),
+    tipo:     gv('f-tipo') || 'jogo',
+    ativo:    gck('f-ativo'),
+    destaque: gck('f-destaque'),
   };
 
-  // Remove nulos para não sobrescrever campos opcionais desnecessariamente
-  Object.keys(payload).forEach(k => { if (payload[k] === null && k !== 'preco_promocional') delete payload[k]; });
+  // Campos opcionais — só adiciona se tiver valor
+  const desc  = gv('f-desc');       if (desc)  payload.descricao = desc;
+  const promo = gv('f-promo');      if (promo) payload.preco_promocional = Number(promo);
+  const plat  = gv('f-plat');       if (plat)  payload.plataforma_id = parseInt(plat);
+  const cat   = gv('f-cat');        if (cat)   payload.categoria_id  = parseInt(cat);
+  const dev   = gv('f-dev');        if (dev)   payload.desenvolvedora = dev;
+  const dist  = gv('f-dist');       if (dist)  payload.distribuidora = dist;
+  const data  = gv('f-data');       if (data)  payload.data_lancamento = data;
+  const img   = gv('f-img');        if (img)   payload.imagem = img;
+  const etar  = gv('f-etaria');     if (etar)  payload.classificacao_etaria = etar;
+
+  // Se estava editando e limpou o campo promo — seta null explicitamente
+  if (editingId && !promo) payload.preco_promocional = null;
+
+  console.log('[save produto] editingId:', editingId, '| payload:', payload);
 
   let error;
   if (editingId) {
@@ -290,7 +296,11 @@ async function save() {
     ({ error } = await db.from('produtos').insert(payload));
   }
 
-  if (error) { showAdminAlert('Erro ao salvar: ' + error.message, 'danger'); return; }
+  if (error) {
+    console.error('[save produto] error:', error);
+    showAdminAlert('Erro ao salvar: ' + error.message, 'danger');
+    return;
+  }
 
   closeModal();
   showAdminAlert(editingId ? 'Produto atualizado com sucesso!' : 'Produto criado com sucesso!');
@@ -301,11 +311,11 @@ async function del(id, nome) {
   if (!confirm(`Excluir o produto "${nome}"?`)) return;
   const { error } = await db.from('produtos').delete().eq('id', id);
   if (error) { showAdminAlert('Erro ao excluir: ' + error.message, 'danger'); return; }
-  showAdminAlert('Produto excluído!');
+  showAdminAlert('Produto excluído com sucesso!');
   load();
 }
 
-// Inicializa
+// Inicializa: carrega metadados e depois a lista
 loadMeta().then(() => {
   load();
   if (new URLSearchParams(location.search).get('novo') === '1') openNew();
